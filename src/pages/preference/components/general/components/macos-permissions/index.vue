@@ -12,14 +12,25 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import ProList from '@/components/pro-list/index.vue'
 import { INVOKE_KEY } from '@/constants'
 
+import { useGeneralText } from '../../messages'
+
 const permissions = ref([
   { key: 'accessibilityPermission', authorized: undefined as boolean | undefined, check: checkAccessibilityPermission },
   { key: 'inputMonitoringPermission', authorized: undefined as boolean | undefined, check: checkInputMonitoringPermission },
 ])
+const text = useGeneralText()
+const bluetooth = ref<'notDetermined' | 'restricted' | 'denied' | 'allowed' | 'unavailable'>()
 const errorMessage = ref('')
 let disposed = false
 let unlisten: (() => void) | undefined
 async function refresh() {
+  const checkBluetooth = invoke<NonNullable<typeof bluetooth.value>>('get_bluetooth_authorization')
+    .then((status) => {
+      bluetooth.value = status
+    })
+    .catch((error) => {
+      errorMessage.value = String(error)
+    })
   await Promise.all(permissions.value.map(async (item) => {
     try {
       item.authorized = await item.check()
@@ -27,6 +38,7 @@ async function refresh() {
       errorMessage.value = String(error)
     }
   }))
+  await checkBluetooth
 }
 async function authorize(key: string) {
   try {
@@ -39,6 +51,13 @@ async function authorize(key: string) {
     }
     errorMessage.value = ''
     await refresh()
+  } catch (error) {
+    errorMessage.value = String(error)
+  }
+}
+async function openBluetoothSettings() {
+  try {
+    await invoke('open_macos_bluetooth_settings')
   } catch (error) {
     errorMessage.value = String(error)
   }
@@ -82,6 +101,31 @@ onUnmounted(() => {
       >
         {{ $t('pages.preference.general.status.authorize') }}
       </button>
+    </div>
+    <div class="settings-row">
+      <span>{{ text('bluetoothPermission') }}</span>
+      <span
+        v-if="bluetooth === 'allowed'"
+        class="permission-status"
+      >
+        <span
+          aria-hidden="true"
+          class="i-lucide:check"
+        />
+        {{ $t('pages.preference.general.status.authorized') }}
+      </span>
+      <button
+        v-else-if="bluetooth === 'denied'"
+        class="settings-button"
+        type="button"
+        @click="openBluetoothSettings"
+      >
+        {{ text('bluetoothSettings') }}
+      </button>
+      <span
+        v-else-if="bluetooth"
+        class="permission-hint"
+      >{{ text(`bluetooth_${bluetooth}`) }}</span>
     </div>
     <p
       v-if="errorMessage"

@@ -35,6 +35,13 @@ export interface KurocatState {
   mouseOffsetX: number
   mouseOffsetY: number
   marqueeEnabled: boolean
+  levelKeyboard: boolean
+  showKeyLegends: boolean
+  showKeyBadges: boolean
+  showMouseBadges: boolean
+  allowAnger: boolean
+  horizontalFlip: boolean
+  musicHeadphones: boolean
   dragSwingTarget: number
   dragSwingYTarget: number
   scruffDrag: number
@@ -57,7 +64,7 @@ interface KurocatRenderer {
   triggerMouseClick: (state: KurocatState, skin: KurocatSkin, isRight: boolean) => void
   hitTestCat: (point: Point, skin: KurocatSkin, state: KurocatState) => KurocatZone
   stepPhysicsExtras: (state: KurocatState, skin: KurocatSkin, pose: 'idle' | 'typing' | 'drag', dt: number) => void
-  drawScene: (context: CanvasRenderingContext2D, skin: KurocatSkin, state: KurocatState, options?: { kbTheme: string }) => void
+  drawScene: (context: CanvasRenderingContext2D, skin: KurocatSkin, state: KurocatState, options?: { kbTheme: string, whiteOutline?: boolean }) => void
   registerKeyboardTheme: (id: string, colors: KeyboardColors) => void
   getKeyboardThemeColors: (id: string) => KeyboardColors
   drawKeyboardCardPreview: (context: CanvasRenderingContext2D, colors: KeyboardColors) => void

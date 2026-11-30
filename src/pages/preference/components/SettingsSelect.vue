@@ -13,8 +13,9 @@ const trigger = ref<HTMLButtonElement>()
 const menu = ref<HTMLUListElement>()
 const open = ref(false)
 const active = ref(0)
-const popupStyle = ref<{ right: string, top?: string, bottom?: string, minWidth: string, maxHeight: string }>()
+const popupStyle = ref<{ right: string, top?: string, bottom?: string, width: string, maxHeight: string }>()
 const selected = computed(() => props.options.findIndex(option => option.value === value.value))
+const selectedOption = computed(() => props.options[selected.value])
 let prefix = ''
 let lastTyped = 0
 
@@ -37,12 +38,12 @@ function position() {
   const down = window.innerHeight - rect.bottom - gap - margin
   const up = rect.top - gap - margin
   const above = down < (menu.value?.scrollHeight || props.options.length * 34 + 8) && up > down
-  const minWidth = Math.min(rect.width, window.innerWidth - 2 * margin)
-  const right = Math.max(margin, Math.min(window.innerWidth - rect.right, window.innerWidth - minWidth - margin))
+  const width = Math.min(rect.width, window.innerWidth - 2 * margin)
+  const right = Math.max(margin, Math.min(window.innerWidth - rect.right, window.innerWidth - width - margin))
   popupStyle.value = {
     right: `${right}px`,
     ...(above ? { bottom: `${window.innerHeight - rect.top + gap}px` } : { top: `${rect.bottom + gap}px` }),
-    minWidth: `${minWidth}px`,
+    width: `${width}px`,
     maxHeight: `${Math.max(0, above ? up : down)}px`,
   }
 }
@@ -139,8 +140,17 @@ useEventListener(window, 'blur', () => close())
     @blur="close()"
     @click="open ? close(true) : show()"
     @keydown="keydown"
+    @mousedown.left.prevent
   >
-    <span>{{ options[selected]?.label }}</span><i
+    <span class="select-label">
+      <slot
+        v-if="selectedOption"
+        name="leading"
+        :value="selectedOption.value"
+      />
+      <span class="select-label-text">{{ selectedOption?.label }}</span>
+    </span>
+    <i
       aria-hidden="true"
       class="i-lucide:chevron-down"
     />
@@ -166,7 +176,14 @@ useEventListener(window, 'blur', () => close())
         @click="choose(index)"
         @pointermove="active = index"
       >
-        <span>{{ option.label }}</span><i
+        <span class="select-label">
+          <slot
+            name="leading"
+            :value="option.value"
+          />
+          <span>{{ option.label }}</span>
+        </span>
+        <i
           v-if="option.value === value"
           aria-hidden="true"
           class="i-lucide:check"
@@ -182,12 +199,20 @@ useEventListener(window, 'blur', () => close())
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-width: min(128px, 48%);
-  max-width: 55%;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: var(--settings-control-width);
+  height: 32px;
   text-align: start;
   cursor: pointer;
 }
-.select-trigger span {
+.select-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.select-label-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -208,8 +233,6 @@ useEventListener(window, 'blur', () => close())
   position: fixed;
   z-index: 1000;
   box-sizing: border-box;
-  width: max-content;
-  max-width: calc(100vw - 16px);
   margin: 0;
   padding: 4px;
   overflow-y: auto;

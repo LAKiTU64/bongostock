@@ -125,6 +125,7 @@ onUnmounted(() => close())
     class="folder-picker"
     @focusout="onFocusout"
     @keydown="onKeydown"
+    @mousedown.left.prevent
     @wheel.stop
   >
     <button
@@ -183,7 +184,7 @@ onUnmounted(() => close())
   max-width: 100%;
   height: 20px;
   flex: 1;
-  color: #443d3e;
+  color: var(--panel-ink);
 }
 
 .folder-trigger,
@@ -246,11 +247,11 @@ onUnmounted(() => close())
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 3px;
-  border: 1px solid rgb(68 61 62 / 16%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 16%));
   border-radius: 7px;
-  background: #fffaf3;
-  box-shadow: 0 2px 7px rgb(68 61 62 / 12%);
-  scrollbar-color: #b7ada8 transparent;
+  background: var(--panel-surface);
+  box-shadow: 0 2px 7px rgb(var(--panel-tint-rgb) / 12%);
+  scrollbar-color: var(--panel-scrollbar) transparent;
   scrollbar-width: thin;
 }
 
@@ -279,19 +280,19 @@ onUnmounted(() => close())
 }
 
 .folder-option[aria-checked='true'] {
-  background: rgb(68 61 62 / 8%);
+  background: rgb(var(--panel-tint-rgb) / 8%);
   font-weight: 600;
 }
 
 .folder-trigger:hover:not(:disabled),
 .folder-trigger[aria-expanded='true'],
 .folder-option:hover {
-  background: rgb(68 61 62 / 12%);
+  background: rgb(var(--panel-tint-rgb) / 12%);
 }
 
 .folder-trigger:focus-visible,
 .folder-option:focus-visible {
-  outline: 2px solid #817576;
+  outline: 2px solid var(--panel-muted);
   outline-offset: -2px;
 }
 

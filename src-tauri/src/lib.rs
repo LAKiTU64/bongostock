@@ -18,10 +18,17 @@ use core::{
 use tauri::{Manager, WindowEvent, generate_handler};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_custom_window::{MAIN_WINDOW_LABEL, MainWindowRequest, request_main_window};
-use utils::audio_output::{get_audio_output_state, init_audio_output, shutdown_audio_output};
+use utils::admin_launch::manual_admin_launch;
+use utils::audio_output::{
+    get_audio_output_state, get_bluetooth_authorization, init_audio_output, shutdown_audio_output,
+};
+use utils::color_sampler::sample_widget_color;
 use utils::market::market_request;
+use utils::pet_environment::{pet_environment, set_fullscreen_overlay};
 use utils::secret::{clear_gateway_token, load_gateway_token, save_gateway_token};
 use utils::skin::{delete_skin, install_skin, list_skins, read_skin_file};
+use utils::skin_mcp::{finish_skin_request, next_skin_request, skin_mcp_node};
+use utils::workshop::workshop_asset;
 
 #[tauri::command]
 fn open_macos_accessibility_settings() -> Result<(), String> {
@@ -36,8 +43,24 @@ fn open_macos_accessibility_settings() -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn open_macos_bluetooth_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "windows")]
+    if utils::admin_launch::request_elevated_launch(&context.config().identifier) {
+        return;
+    }
+
     let app = tauri::Builder::default()
         .setup(|app| {
             let app_handle = app.handle();
@@ -51,11 +74,21 @@ pub fn run() {
         })
         .invoke_handler(generate_handler![
             get_audio_output_state,
+            get_bluetooth_authorization,
+            sample_widget_color,
+            open_macos_bluetooth_settings,
+            manual_admin_launch,
             market_request,
             read_skin_file,
             install_skin,
             list_skins,
             delete_skin,
+            workshop_asset,
+            pet_environment,
+            set_fullscreen_overlay,
+            skin_mcp_node,
+            next_skin_request,
+            finish_skin_request,
             start_device_listening,
             request_input_monitoring_access,
             set_mouse_move_enabled,
@@ -86,7 +119,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
-            None,
+            Some(vec!["--autostart"]),
         ))
         .plugin(tauri_plugin_macos_permissions::init())
         .plugin(tauri_plugin_dialog::init())
@@ -102,7 +135,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while running tauri application");
 
     app.run(|app_handle, event| match event {

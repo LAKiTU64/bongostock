@@ -1,6 +1,7 @@
 import type { KeyboardColors, KurocatRuntime, KurocatSkin } from './runtime'
 
 import black from './black.kurocat?raw'
+import { validateSkin } from './format.mjs'
 import orangeWhite from './orangeWhite.kurocat?raw'
 import shorthair from './shorthair.kurocat?raw'
 import siamese from './siamese.kurocat?raw'
@@ -27,45 +28,16 @@ export interface KeyboardSkinEntry extends SkinEntry {
 export type SkinEntryOfEitherKind = CatSkinEntry | KeyboardSkinEntry
 export const DEFAULT_CAT_ID = 'kurocat:black'
 export const DEFAULT_KEYBOARD_ID = 'kurokb:cream'
-export const KUROCAT_COMPATIBILITY = '1.6.2'
-
-const keyboardFields = ['mouseBody', 'mouseBorder', 'wheel', 'base', 'deck', 'key', 'keyBorder', 'accent'] as const
-
-function record(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalidSkin')
-  return value as Record<string, unknown>
-}
-
 export function skinExtension(kind: SkinKind) {
   return kind === 'cat' ? 'kurocat' : 'kurokb'
 }
 
 export function parseSkin(runtime: KurocatRuntime, id: string, kind: SkinKind, source: string, builtIn = false): SkinEntryOfEitherKind {
-  let raw: Record<string, unknown>
-  try {
-    raw = record(JSON.parse(source.replace(/^\uFEFF/, '')))
-  } catch {
-    throw new Error('invalidSkin')
-  }
-  const name = typeof raw.name === 'string' ? raw.name.trim() : ''
-  const author = typeof raw.author === 'string' ? raw.author.trim().slice(0, 40) : ''
-  if (!name) throw new Error('invalidSkin')
-  const entry = { id, name: name.slice(0, 40), author, builtIn }
-  if (kind === 'cat') {
-    if (!runtime.spec.validateRawSkin(raw).ok) throw new Error('invalidCat')
-    const required = runtime.spec.requiredAppVersion(raw).version
-    if ([required, raw.minAppVersion].some(version => typeof version === 'string'
-      && runtime.spec.compareVersions(version, KUROCAT_COMPATIBILITY) > 0)) {
-      throw new Error('newerSkin')
-    }
-    return { ...entry, kind, skin: runtime.spec.resolveSkin(raw) }
-  }
-
-  if (raw.formatVersion !== 1) throw new Error('invalidKeyboard')
-  const colors = record(raw.colors)
-  if (!keyboardFields.every(key => typeof colors[key] === 'string' && /^#[0-9a-f]{6}$/i.test(colors[key]))) throw new Error('invalidKeyboard')
-  if (colors.darkText !== undefined && typeof colors.darkText !== 'boolean') throw new Error('invalidKeyboard')
-  return { ...entry, kind, colors: { ...Object.fromEntries(keyboardFields.map(key => [key, colors[key]])), darkText: colors.darkText !== false } as KeyboardColors }
+  const checked = validateSkin(runtime.spec, kind, source)
+  const entry = { id, builtIn, name: checked.name, author: checked.author }
+  return checked.kind === 'cat'
+    ? { ...entry, kind: 'cat', skin: runtime.spec.resolveSkin(checked.raw) }
+    : { ...entry, kind: 'keyboard', colors: checked.colors }
 }
 
 export function builtinSkins(runtime: KurocatRuntime) {

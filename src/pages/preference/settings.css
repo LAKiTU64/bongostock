@@ -50,22 +50,11 @@
 }
 
 .preferences-brand {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 18px 5px;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  padding: 18px 0;
 }
 
-.preferences-brand img {
-  box-sizing: border-box;
-  width: 27px;
-  height: 27px;
-  border: 1px solid var(--settings-line);
-  border-radius: 6px;
-  object-fit: contain;
+.preferences-brand > * {
+  pointer-events: none;
 }
 
 .preferences nav {

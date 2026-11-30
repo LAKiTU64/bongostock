@@ -2,6 +2,8 @@ import { useI18n } from 'vue-i18n'
 
 const messages = {
   'zh-CN': {
+    manualAdmin: '手动启动时以管理员运行',
+    adminSaveFailed: '无法读取或保存管理员启动设置',
     app: '程序',
     dock: '在程序坞中显示',
     menuBar: '显示菜单栏图标',
@@ -30,10 +32,17 @@ const messages = {
     hidNoDevice: '未检测到兼容的扩展键。',
     pet: '显示或隐藏桌宠',
     settings: '显示或隐藏设置',
+    bluetoothPermission: '蓝牙权限',
+    bluetoothSettings: '系统设置',
+    bluetooth_notDetermined: '按需请求',
+    bluetooth_restricted: '受系统限制',
+    bluetooth_unavailable: '不可用',
     access: '允许桌宠响应全局输入。',
     monitor: '允许桌宠检测键盘和鼠标操作。',
   },
   'en-US': {
+    manualAdmin: 'Run as administrator on manual launch',
+    adminSaveFailed: 'Could not read or save administrator launch settings',
     app: 'Application',
     dock: 'Show in Dock',
     menuBar: 'Show menu bar icon',
@@ -62,6 +71,11 @@ const messages = {
     hidNoDevice: 'No compatible extra keys detected.',
     pet: 'Show or hide pet',
     settings: 'Show or hide settings',
+    bluetoothPermission: 'Bluetooth',
+    bluetoothSettings: 'System Settings',
+    bluetooth_notDetermined: 'Requested when needed',
+    bluetooth_restricted: 'Restricted',
+    bluetooth_unavailable: 'Unavailable',
     access: 'Let the pet respond to global input.',
     monitor: 'Let the pet detect keyboard and mouse input.',
   },

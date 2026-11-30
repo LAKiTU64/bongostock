@@ -614,7 +614,7 @@ defineExpose({ refresh, pause: stop })
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  color: #443d3e;
+  color: var(--panel-ink);
 }
 
 .sources {
@@ -626,11 +626,11 @@ defineExpose({ refresh, pause: stop })
   grid-template-columns: 1fr 1.5fr 1fr 1fr 1fr 1fr;
   align-items: center;
   gap: var(--tab-gap);
-  border-bottom: 1px solid rgb(68 61 62 / 9%);
+  border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
 }
 
 button:focus-visible {
-  outline: 2px solid #817576;
+  outline: 2px solid var(--panel-muted);
   outline-offset: -2px;
 }
 
@@ -679,7 +679,7 @@ button:focus-visible {
   padding: 0 0 4px;
   border: none;
   border-radius: 6px;
-  background: rgb(255 255 255 / 65%);
+  background: rgb(var(--panel-card-rgb) / 65%);
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -687,7 +687,7 @@ button:focus-visible {
 }
 
 .card:hover:not(:disabled) {
-  background: rgb(68 61 62 / 12%);
+  background: rgb(var(--panel-tint-rgb) / 12%);
 }
 
 .card:disabled {
@@ -700,7 +700,7 @@ button:focus-visible {
   width: 100%;
   aspect-ratio: 16 / 9;
   flex: none;
-  background: rgb(68 61 62 / 8%);
+  background: rgb(var(--panel-tint-rgb) / 8%);
 }
 
 .thumb img {
@@ -778,7 +778,7 @@ button:focus-visible {
   overflow: hidden;
   margin-top: auto;
   padding: 0 5px;
-  color: #817576;
+  color: var(--panel-muted);
   font-size: 10px;
   line-height: 12px;
   text-overflow: ellipsis;
@@ -788,7 +788,7 @@ button:focus-visible {
 .hint {
   margin: 0;
   padding: 12px 8px;
-  color: #817576;
+  color: var(--panel-muted);
   font-size: 11px;
   text-align: center;
 }
@@ -803,7 +803,7 @@ button:focus-visible {
 }
 
 .err {
-  color: #a43930;
+  color: var(--panel-danger);
 }
 
 .hint button,
@@ -812,8 +812,8 @@ button:focus-visible {
   padding: 0 5px;
   border: 0;
   border-radius: 4px;
-  background: rgb(68 61 62 / 8%);
-  color: #443d3e;
+  background: rgb(var(--panel-tint-rgb) / 8%);
+  color: var(--panel-ink);
   cursor: pointer;
   font: inherit;
   font-size: 10px;
@@ -831,8 +831,8 @@ button:focus-visible {
   flex: none;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid rgb(68 61 62 / 9%);
-  color: #817576;
+  border-top: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
+  color: var(--panel-muted);
   font-size: 10px;
   line-height: 20px;
 }
@@ -861,7 +861,7 @@ button:focus-visible {
   flex: 1;
   align-items: center;
   gap: 4px;
-  color: #a43930;
+  color: var(--panel-danger);
 }
 
 .footer-error.compact {
@@ -894,7 +894,7 @@ button:focus-visible {
   flex: none;
   align-items: center;
   gap: 2px;
-  color: #443d3e;
+  color: var(--panel-ink);
 }
 
 .page-number {
@@ -913,7 +913,7 @@ button:focus-visible {
 }
 
 .page-controls button:hover:not(:disabled) {
-  background: rgb(68 61 62 / 8%);
+  background: rgb(var(--panel-tint-rgb) / 8%);
 }
 
 .page-controls svg {

@@ -1,6 +1,6 @@
 {
   "identifier": "com.bongostock.desktop",
   "bundle": {
-    "resources": ["assets/tray-mac.png", "assets/models"]
+    "resources": { "assets/tray-mac.png": "assets/tray-mac.png" }
   }
 }

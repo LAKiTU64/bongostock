@@ -1,10 +1,13 @@
 <script setup lang="ts">
-defineProps<{ title: string }>()
+defineProps<{ title?: string }>()
 </script>
 
 <template>
   <section class="settings-section">
-    <h2 class="settings-section-title">
+    <h2
+      v-if="title"
+      class="settings-section-title"
+    >
       {{ title }}
     </h2>
     <div class="settings-group">

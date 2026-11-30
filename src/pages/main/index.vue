@@ -10,6 +10,7 @@ import KuroCatScene from '@/components/KuroCatScene.vue'
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useAppShortcuts } from '@/composables/useAppShortcuts'
 import { useDevice } from '@/composables/useDevice'
+import { usePetEnvironment } from '@/composables/usePetEnvironment'
 import { closeStockPanel, hidePetAndClosePanel, toggleStockPanel } from '@/composables/useStockPanel'
 import { useTray } from '@/composables/useTray'
 import { setAlwaysOnTop, setTaskbarVisibility, showWindow } from '@/plugins/window'
@@ -25,15 +26,32 @@ const appWindow = getCurrentWebviewWindow()
 const catStore = useCatStore()
 const kurocatScene = ref<InstanceType<typeof KuroCatScene>>()
 const pointerZone = ref<KurocatZone>('none')
+const pointerOverPet = ref(true)
+const nativePointerSeen = ref(false)
+const dragButtonDown = ref(false)
+const contextMenuOpen = ref(false)
+let lastPointer: { x: number, y: number } | undefined
 const zoneCursors: Partial<Record<KurocatZone, string>> = { head: 'grab', body: 'grab', keyboard: 'grab', mouse: 'pointer' }
-const { startListening } = useDevice({
-  trackPointer: () => catStore.window.visible,
-  movePointer: (point, window) => kurocatScene.value?.movePointer(point, window),
+const { fullscreenHidden, musicHeadphones, chime } = usePetEnvironment()
+const hoverHidden = ref(false)
+const { startListening, altHeld } = useDevice({
+  trackPointer: () => catStore.window.visible && !fullscreenHidden.value,
+  hoverHidden: (value) => {
+    hoverHidden.value = value
+  },
+  movePointer: (point, frame) => {
+    kurocatScene.value?.movePointer(point, frame)
+    nativePointerSeen.value = true
+    return checkPointer(
+      (point.x - frame.x) * globalThis.innerWidth / frame.width,
+      (point.y - frame.y) * globalThis.innerHeight / frame.height,
+    )
+  },
   press: (kind, key) => {
     if (kind === 'MousePress' && key === 'Left' && (pointerZone.value === 'head' || pointerZone.value === 'body')) return
     kurocatScene.value?.press(kind, key)
   },
-  releaseDrag: () => kurocatScene.value?.endDrag(),
+  releaseDrag: endPointer,
 })
 const { getBaseMenu, getExitMenu } = useAppMenu()
 useTray()
@@ -55,7 +73,6 @@ const compactPetStyle = computed(() => ({
 }))
 let pointerStart: { x: number, y: number } | undefined
 let suppressDragClick = false
-let contextMenuOpen = false
 let disposed = false
 const listeners: (() => void)[] = []
 function keepListener(unlisten: () => void) {
@@ -99,15 +116,36 @@ watch(() => catStore.window.visible, async (value) => {
   await hidePetAndClosePanel()
 })
 
-watch(() => catStore.window.passThrough, (value) => {
-  appWindow.setIgnoreCursorEvents(value)
+const ignorePointer = computed(() => fullscreenHidden.value
+  || hoverHidden.value
+  || (catStore.window.passThrough && !altHeld.value)
+  || (nativePointerSeen.value && !pointerOverPet.value && !dragButtonDown.value && !contextMenuOpen.value))
+watch([ignorePointer, recoveringWindows], ([ignore, recovering]) => {
+  if (recovering) return
+  void appWindow.setIgnoreCursorEvents(ignore)
 }, { immediate: true })
+
+function checkPointer(x: number, y: number) {
+  lastPointer = { x, y }
+  const target = kurocatScene.value?.targetAt(x, y) ?? 'none'
+  pointerOverPet.value = target !== 'none'
+  pointerZone.value = target === 'counter' ? 'none' : target
+  return pointerOverPet.value
+}
+
+function endPointer() {
+  if (!dragButtonDown.value) return
+  pointerStart = undefined
+  kurocatScene.value?.endDrag()
+  if (lastPointer) checkPointer(lastPointer.x, lastPointer.y)
+  dragButtonDown.value = false
+}
 
 watch(() => catStore.window.alwaysOnTop, setAlwaysOnTop, { immediate: true })
 
 watch(() => generalStore.app.taskbarVisible, setTaskbarVisibility, { immediate: true })
 
-function isPetDragZone(zone: KurocatZone | undefined) {
+function isPetDragZone(zone: KurocatZone | 'counter' | undefined) {
   return zone === 'head' || zone === 'body' || zone === 'keyboard'
 }
 
@@ -115,15 +153,16 @@ function handlePointerDown(event: PointerEvent) {
   if (event.button !== 0) return
 
   suppressDragClick = false
-  const zone = kurocatScene.value?.zoneAt(event.clientX, event.clientY)
+  const zone = kurocatScene.value?.targetAt(event.clientX, event.clientY)
   pointerStart = isPetDragZone(zone) ? { x: event.screenX, y: event.screenY } : undefined
+  dragButtonDown.value = Boolean(pointerStart)
 }
 
 function handlePointerMove(event: PointerEvent) {
-  if (kurocatScene.value && event.buttons === 0) {
-    const zone = kurocatScene.value.zoneAt(event.clientX, event.clientY)
-    pointerZone.value = zone
-    if (zone === 'head' || zone === 'body') kurocatScene.value.pet(zone, 220)
+  if (event.buttons === 0) {
+    checkPointer(event.clientX, event.clientY)
+    const zone = pointerZone.value
+    if (zone === 'head' || zone === 'body') kurocatScene.value?.pet(zone, 220)
   }
 
   if (!pointerStart || (event.buttons & 1) === 0) return
@@ -136,14 +175,9 @@ function handlePointerMove(event: PointerEvent) {
   pointerStart = undefined
   kurocatScene.value?.startDrag()
   void appWindow.startDragging().catch((error) => {
-    kurocatScene.value?.endDrag()
+    endPointer()
     return logWindowError('start pet drag', error)
   })
-}
-
-function handlePointerEnd(event: PointerEvent) {
-  pointerStart = undefined
-  if (event.type === 'pointerup') kurocatScene.value?.endDrag()
 }
 
 function handlePetClick(event: MouseEvent) {
@@ -151,7 +185,7 @@ function handlePetClick(event: MouseEvent) {
   // starts a fresh gesture either way.
   if (suppressDragClick) return
 
-  const zone = kurocatScene.value?.zoneAt(event.clientX, event.clientY)
+  const zone = kurocatScene.value?.targetAt(event.clientX, event.clientY)
   if (isPetDragZone(zone) || zone === 'mouse') {
     void toggleStockPanel()
     return
@@ -175,13 +209,13 @@ async function setCompactWindowSize() {
 }
 
 function requestPanelFocusCheck() {
-  if (!disposed && !contextMenuOpen && !recoveringWindows.value) void closeStockPanel('blur')
+  if (!disposed && !contextMenuOpen.value && !recoveringWindows.value) void closeStockPanel('blur')
 }
 
 async function handleContextmenu(event: MouseEvent) {
   event.preventDefault()
 
-  if (event.shiftKey) return
+  if (event.shiftKey || kurocatScene.value?.targetAt(event.clientX, event.clientY) === 'none') return
 
   const menu = await Menu.new({
     items: [
@@ -196,12 +230,12 @@ async function handleContextmenu(event: MouseEvent) {
     setAlwaysOnTop(false)
   }
 
-  contextMenuOpen = true
+  contextMenuOpen.value = true
 
   try {
     await menu.popup()
   } finally {
-    contextMenuOpen = false
+    contextMenuOpen.value = false
     requestPanelFocusCheck()
   }
 
@@ -214,18 +248,19 @@ async function handleContextmenu(event: MouseEvent) {
 
 <template>
   <div
-    class="relative size-screen overflow-hidden children:(absolute size-full)"
+    class="pet-window relative size-screen overflow-hidden children:(absolute size-full)"
+    :class="{ 'fades-on-hover': catStore.window.hideOnHover && !fullscreenHidden }"
     :style="{
-      opacity: catStore.window.opacity / 100,
+      opacity: fullscreenHidden || hoverHidden ? 0 : catStore.window.opacity / 100,
       cursor: zoneCursors[pointerZone],
     }"
     @click.stop="handlePetClick"
     @contextmenu="handleContextmenu"
-    @pointercancel="handlePointerEnd"
+    @pointercancel="endPointer"
     @pointerdown="handlePointerDown"
     @pointerleave="pointerZone = 'none'"
     @pointermove="handlePointerMove"
-    @pointerup="handlePointerEnd"
+    @pointerup="endPointer"
   >
     <div
       v-if="selectedCat && selectedKeyboard"
@@ -233,15 +268,27 @@ async function handleContextmenu(event: MouseEvent) {
     >
       <KuroCatScene
         ref="kurocatScene"
+        :chime="chime"
         :count-label="countLabel"
+        :counter-colors="catStore.counterColors"
+        :effects="catStore.effects"
         :frame-rate="catStore.window.frameRate"
         :keyboard="selectedKeyboard"
         :keyboard-marquee="catStore.keyboardMarquee"
+        :music-headphones="musicHeadphones"
         :pixel-ratio="displayScaleFactor"
         :skin="selectedCat.skin"
-        :visible="catStore.window.visible"
+        :visible="catStore.window.visible && !fullscreenHidden"
         @toggle-panel="toggleStockPanel"
       />
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .pet-window.fades-on-hover {
+    transition: opacity 160ms ease-out;
+  }
+}
+</style>

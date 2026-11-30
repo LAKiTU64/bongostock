@@ -14,7 +14,6 @@ import type { Rect } from '@/utils/windowGeometry'
 
 import { useAppStore } from '@/stores/app'
 import { useCatStore } from '@/stores/cat'
-import { inBetween } from '@/utils/is'
 import { isMac } from '@/utils/platform'
 
 import { INVOKE_KEY, LISTEN_KEY, WINDOW_LABEL } from '../constants'
@@ -44,9 +43,10 @@ type DeviceEvent = MouseButtonEvent | MouseMoveEvent | KeyboardEvent
 
 interface DeviceFeedback {
   trackPointer: () => boolean
-  movePointer: (point: CursorPoint, window: Rect) => void
+  movePointer: (point: CursorPoint, window: Rect) => boolean
   press: (kind: 'KeyboardPress' | 'MousePress', key: string) => void
   releaseDrag: () => void
+  hoverHidden: (hidden: boolean) => void
 }
 
 const appWindow = getCurrentWebviewWindow()
@@ -139,40 +139,49 @@ export function useDevice(feedback: DeviceFeedback) {
     void ensureDeviceListening(true)
   }
 
-  const onHideOnHover = (() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let wasInWindow = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let wasInWindow = false
+  const altKeys = new Set<string>()
+  const altHeld = ref(false)
 
-    return (x: number, y: number) => {
-      const { x: winX, y: winY, width, height } = appStore.windowState[WINDOW_LABEL.MAIN] ?? {}
+  function resetHover() {
+    clearTimeout(timer)
+    timer = undefined
+    wasInWindow = false
+    feedback.hoverHidden(false)
+  }
 
-      if (isNil(winX) || isNil(winY) || isNil(width) || isNil(height)) return
+  watch(() => catStore.window.hideOnHover, (enabled) => {
+    if (!enabled) resetHover()
+  })
+  onUnmounted(resetHover)
 
-      const isInWindow = inBetween(x, winX, winX + width)
-        && inBetween(y, winY, winY + height)
+  function onHideOnHover(isInWindow: boolean) {
+    if (isInWindow === wasInWindow) return
 
-      if (isInWindow === wasInWindow) return
-
-      if (timer) {
-        clearTimeout(timer)
-        timer = void 0
-      }
-
-      if (isInWindow) {
-        timer = setTimeout(() => {
-          document.body.style.setProperty('opacity', '0')
-          appWindow.setIgnoreCursorEvents(true)
-        }, catStore.window.hideOnHoverDelay * 1000)
-      } else {
-        document.body.style.setProperty('opacity', 'unset')
-        appWindow.setIgnoreCursorEvents(catStore.window.passThrough)
-      }
-
-      wasInWindow = isInWindow
+    if (timer) {
+      clearTimeout(timer)
+      timer = void 0
     }
-  })()
+
+    if (isInWindow) {
+      timer = setTimeout(() => {
+        feedback.hoverHidden(true)
+      }, catStore.window.hideOnHoverDelay * 1000)
+    } else {
+      feedback.hoverHidden(false)
+    }
+
+    wasInWindow = isInWindow
+  }
 
   useTauriListen<DeviceEvent>(LISTEN_KEY.DEVICE_CHANGED, ({ payload }) => {
+    if ((payload.kind === 'KeyboardPress' || payload.kind === 'KeyboardRelease')
+      && (payload.value === 'Alt' || payload.value === 'AltGr')) {
+      if (payload.kind === 'KeyboardPress') altKeys.add(payload.value)
+      else altKeys.delete(payload.value)
+      altHeld.value = altKeys.size > 0
+    }
     if (payload.kind === 'MouseRelease' && payload.value === 'Left') feedback.releaseDrag()
 
     if (payload.kind === 'KeyboardPress' || payload.kind === 'MousePress') {
@@ -186,14 +195,15 @@ export function useDevice(feedback: DeviceFeedback) {
     const window = appStore.windowState[WINDOW_LABEL.MAIN]
     const multiplier = window?.space === 'macos-logical' ? 1 : scaleFactor.value
     const { x, y } = payload.value
-    if (catStore.window.hideOnHover) onHideOnHover(x * multiplier, y * multiplier)
 
     if (feedback.trackPointer() && window?.width && window.height && !isNil(window.x) && !isNil(window.y)) {
-      feedback.movePointer({ x: x * multiplier, y: y * multiplier }, { x: window.x, y: window.y, width: window.width, height: window.height })
+      const onPet = feedback.movePointer({ x: x * multiplier, y: y * multiplier }, { x: window.x, y: window.y, width: window.width, height: window.height })
+      if (catStore.window.hideOnHover) onHideOnHover(onPet)
     }
   })
 
   return {
     startListening,
+    altHeld,
   }
 }

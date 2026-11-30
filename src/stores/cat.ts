@@ -1,9 +1,26 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 
+import type { CounterColors } from '@/utils/widgetColors'
+
 import { DEFAULT_CAT_ID, DEFAULT_KEYBOARD_ID } from '@/kurocat/catalog'
+import { normalizeColor } from '@/utils/widgetColors'
 
 export type PetFrameRate = '30' | '60' | 'unlimited'
+
+export const defaultPetEffects = {
+  whiteOutline: true,
+  horizontalFlip: false,
+  levelKeyboard: true,
+  dragAnimation: true,
+  anger: true,
+  keyBadges: true,
+  mouseBadges: true,
+  keyLegends: true,
+  petting: true,
+}
+
+export type PetEffects = typeof defaultPetEffects
 
 export interface CatStore {
   window: {
@@ -16,6 +33,8 @@ export interface CatStore {
     hideOnHover: boolean
     hideOnHoverDelay: number
     keepInScreen: boolean
+    fullscreenOverlay: boolean
+    autoHideFullscreen: boolean
   }
 }
 
@@ -24,6 +43,10 @@ export const useCatStore = defineStore('cat', () => {
   const catSkinId = ref(DEFAULT_CAT_ID)
   const keyboardSkinId = ref(DEFAULT_KEYBOARD_ID)
   const keyboardMarquee = ref(true)
+  const effects = reactive<PetEffects>({ ...defaultPetEffects })
+  const counterColors = reactive<CounterColors>({ background: null, foreground: null })
+  const hourlyAnnouncement = ref(true)
+  const musicHeadphones = ref(true)
 
   /* ------------ 废弃字段（后续删除） ------------ */
 
@@ -52,9 +75,13 @@ export const useCatStore = defineStore('cat', () => {
     hideOnHover: false,
     hideOnHoverDelay: 0,
     keepInScreen: true,
+    fullscreenOverlay: true,
+    autoHideFullscreen: false,
   })
 
   const init = () => {
+    counterColors.background = normalizeColor(counterColors.background)
+    counterColors.foreground = normalizeColor(counterColors.foreground)
     if (!['30', '60', 'unlimited'].includes(window.frameRate)) window.frameRate = '60'
     if (migrated.value) return
 
@@ -72,6 +99,10 @@ export const useCatStore = defineStore('cat', () => {
     catSkinId,
     keyboardSkinId,
     keyboardMarquee,
+    effects,
+    counterColors,
+    hourlyAnnouncement,
+    musicHeadphones,
     migrated,
     window,
     init,

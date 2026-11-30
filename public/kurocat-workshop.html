@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KuroCat Workshop</title>
+  <link rel="stylesheet" href="./workshop/styles.css" />
+  <link rel="stylesheet" href="./workshop/bongostock.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <div class="sidebar-brand">
+        <a href="#workshop" class="brand-link" data-nav="workshop">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor">
+              <ellipse cx="9.2" cy="11.2" rx="2.9" ry="3.6" transform="rotate(-14 9.2 11.2)"/>
+              <ellipse cx="15.9" cy="8.6" rx="2.9" ry="3.7"/>
+              <ellipse cx="22.8" cy="11.2" rx="2.9" ry="3.6" transform="rotate(14 22.8 11.2)"/>
+              <path d="M16 14.4c-4.9 0-8.4 3.5-8.4 7.1 0 2.6 2 4.3 4.6 4.3 1.5 0 2.6-.6 3.8-.6s2.3.6 3.8.6c2.6 0 4.6-1.7 4.6-4.3 0-3.6-3.5-7.1-8.4-7.1z"/>
+            </svg>
+          </span>
+          <span class="brand-name">KuroCat</span>
+          <span class="brand-tag">Workshop</span>
+        </a>
+        <button type="button" class="icon-btn sidebar-close-btn" id="btn-sidebar-close" aria-label="收起导航">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group">
+          <div class="nav-group-label">创作工具</div>
+          <button type="button" class="nav-item active" data-nav="workshop">
+            <svg class="nav-icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.5 3.5a2.12 2.12 0 0 1 3 3L8 16l-4 1 1-4 9.5-9.5Z"/>
+            </svg>
+            <span class="nav-label">皮肤工坊</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">社区广场</div>
+          <button type="button" class="nav-item" data-nav="plaza-skins">
+            <svg class="nav-icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 8.5 5 3.5l3.3 2.5a6.5 6.5 0 0 1 3.4 0L15 3.5l.5 5A6 6 0 0 1 16 11a6 6 0 1 1-12 0c0-.9.18-1.74.5-2.5Z"/>
+              <circle cx="8" cy="11" r="0.8" fill="currentColor" stroke="none"/>
+              <circle cx="12" cy="11" r="0.8" fill="currentColor" stroke="none"/>
+            </svg>
+            <span class="nav-label">皮肤广场</span>
+            <span class="nav-count" id="nav-count-skins">0</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="plaza-accessories">
+            <svg class="nav-icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m3.5 14.5 1.2-7.5 3.8 3.2L10 5l1.5 5.2 3.8-3.2 1.2 7.5H3.5Z"/>
+            </svg>
+            <span class="nav-label">饰品广场</span>
+            <span class="nav-count" id="nav-count-accessories">0</span>
+          </button>
+          <button type="button" class="nav-item" data-nav="plaza-keyboards">
+            <svg class="nav-icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="5" width="15" height="10" rx="2"/>
+              <path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h0M6.5 12h7"/>
+            </svg>
+            <span class="nav-label">键盘广场</span>
+            <span class="nav-count" id="nav-count-keyboards">0</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">参与共建</div>
+          <button type="button" class="nav-item" data-nav="guide">
+            <svg class="nav-icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.5 4.5h5a2.5 2.5 0 0 1 2.5 2.5v9.5a2 2 0 0 0-2-2H3.5v-10Z"/>
+              <path d="M16.5 4.5h-5A2.5 2.5 0 0 0 9 7v9.5a2 2 0 0 1 2-2h5.5v-10Z"/>
+            </svg>
+            <span class="nav-label">投稿指南</span>
+          </button>
+        </div>
+
+        <!-- Support / Reward Click-to-Open Trigger -->
+        <button type="button" class="sidebar-reward-card" id="btn-open-reward" aria-label="赞赏作者，点击查看赞赏码">
+          <span class="sidebar-reward-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
+              <path d="M10 16.5s-6.5-4-6.5-8.7A3.7 3.7 0 0 1 10 5.2a3.7 3.7 0 0 1 6.5 2.6c0 4.7-6.5 8.7-6.5 8.7Z"/>
+            </svg>
+          </span>
+          <span class="sidebar-reward-text">
+            <strong>请作者喝杯咖啡</strong>
+            <span>支持 KuroCat 持续开发</span>
+          </span>
+          <svg class="sidebar-reward-arrow" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3.5 10.5 8 6 12.5"/>
+          </svg>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-action-btn" id="btn-open-submit">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5"/>
+            <path d="M3.5 13.5v1.5a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>
+          </svg>
+          <span>打包投稿文件</span>
+        </button>
+
+        <a class="sidebar-github-link" href="https://kurocat.cc/" target="_blank" rel="noopener">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 9.5 10 4l6.5 5.5M5.5 8.5V16h9V8.5"/>
+          </svg>
+          <span>KuroCat 官方网站</span>
+          <svg class="ext-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 11 11 5M6 5h5v5"/>
+          </svg>
+        </a>
+
+        <a class="sidebar-github-link" href="https://github.com/chanke17/KuroCat-Workshop" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+          </svg>
+          <span>GitHub 开源仓库</span>
+          <svg class="ext-arrow" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 11 11 5M6 5h5v5"/>
+          </svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Right Column -->
+    <div class="studio-main">
+      <!-- Unified Aligned Single-Row Topbar (56px) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn mobile-menu-btn" id="btn-sidebar-open" aria-label="打开导航">
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13"/></svg>
+          </button>
+          <button type="button" class="icon-btn desktop-sidebar-btn" id="btn-sidebar-toggle" title="收起/展开左侧边栏" aria-label="收起或展开左侧边栏" aria-expanded="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.75" y="3.5" width="14.5" height="13" rx="2.2"/>
+              <path d="M7.5 3.5v13"/>
+            </svg>
+          </button>
+
+          <!-- Workshop Mode Header Fields -->
+          <div class="meta-fields" id="topbar-workshop-left">
+            <label class="inline-field">
+              <span>皮肤名</span>
+              <input id="skin-name" type="text" maxlength="40" value="我的桌面小猫" placeholder="例如：家里的橘猫" />
+            </label>
+            <label class="inline-field inline-field-author">
+              <span>作者</span>
+              <input id="skin-author" type="text" maxlength="40" value="KuroCat 皮肤工坊" placeholder="可选" />
+            </label>
+            <span id="validation-pill" class="validation-pill ok" title="符合 .kurocat v1 规范">✓ v1 规范</span>
+          </div>
+
+          <!-- Plaza / Guide Mode Page Heading -->
+          <div class="page-heading-bar" id="topbar-page-heading" hidden>
+            <h1 id="topbar-page-title">皮肤广场</h1>
+            <span class="page-heading-meta" id="topbar-page-meta"></span>
+          </div>
+        </div>
+
+        <!-- Workshop Mode Right Actions -->
+        <div class="topbar-right" id="topbar-workshop-right">
+          <div class="history-btns" role="group" aria-label="撤销与重做">
+            <button type="button" class="icon-btn" id="btn-undo" title="撤销 (Ctrl/⌘+Z)" aria-label="撤销" disabled>
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M7.5 5 3.5 9l4 4M4 9h7.5a4.5 4.5 0 0 1 0 9H9" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btn-redo" title="重做 (Ctrl/⌘+Shift+Z)" aria-label="重做" disabled>
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M12.5 5l4 4-4 4M16 9H8.5a4.5 4.5 0 0 0 0 9H11" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <button type="button" class="btn btn-ghost" id="btn-open-more-drawer" title="传猫照生成 / 模板库 / 高级设置">更多</button>
+          <button type="button" class="btn btn-changelog" id="btn-open-changelog" title="查看 v1.6.0 更新日志">v1.6.0 更新日志</button>
+          <div class="help-anchor">
+            <button type="button" class="icon-btn help-btn" id="btn-open-help" title="快速上手帮助" aria-label="快速上手帮助">?</button>
+            <div class="help-popover" id="help-popover" hidden>
+              <div class="help-pop-title">3 步画出你的桌面小猫</div>
+              <ol class="help-pop-steps">
+                <li><strong>选部位透明层直绘</strong>：在全屏画板选头部、耳朵、眼球、四肢、坐姿后爪或尾巴，多图层叠加（裁剪蒙版 / 混合模式 / 选区 / 油漆桶）直接画上去。</li>
+                <li><strong>悬浮桌宠自由预览</strong>：随时拖动小猫到网页任意位置、拖拽右下角缩放大小，或悬停点「调骨架」「转头检查」。</li>
+                <li><strong>导出通用皮肤</strong>：点右上角「保存并应用」拖进 KuroCat 桌宠即刻生效，也可保存分层工程继续修改。</li>
+              </ol>
+              <button type="button" class="help-pop-changelog-btn" id="btn-help-open-changelog">查看 v1.6.0 更新日志 →</button>
+            </div>
+          </div>
+          <label class="btn btn-secondary" for="import-kurocat-input" title="导入已有 .kurocat 文件继续编辑">
+            导入
+          </label>
+          <input id="import-kurocat-input" type="file" accept=".kurocat,application/json" hidden />
+          <button id="btn-export" class="btn btn-primary" type="button">
+            保存并应用
+          </button>
+        </div>
+
+        <!-- Plaza Mode Right Actions -->
+        <div class="topbar-right" id="topbar-plaza-right" hidden>
+          <div class="search-field">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3 3"/>
+            </svg>
+            <input type="search" id="plaza-search-input" placeholder="搜索关键词" />
+          </div>
+          <button type="button" class="btn btn-secondary" id="btn-edit-keyboard" hidden>编辑配色</button>
+          <button type="button" class="btn btn-secondary" id="btn-topbar-guide">投稿指南</button>
+          <button type="button" class="btn btn-primary" id="btn-plaza-submit">打包投稿</button>
+        </div>
+
+        <!-- Guide Mode Right Actions -->
+        <div class="topbar-right" id="topbar-guide-right" hidden>
+          <button type="button" class="btn btn-secondary" id="btn-guide-open-submit">打开打包助手</button>
+          <a class="btn btn-primary" href="https://github.com/chanke17/KuroCat-Workshop/issues/new/choose" target="_blank" rel="noopener">去 GitHub 提 Issue</a>
+        </div>
+        <button type="button" class="icon-btn lang-toggle-btn" id="btn-lang-toggle" title="Switch to English" aria-label="Switch to English">EN</button>
+      </header>
+
+      <!-- VIEW 1: Unified Exploded-Component WYSIWYG Workshop -->
+      <main class="workbench mode-hero" id="workshop-view">
+        <!-- LEFT (in editing mode): Exploded Component Overview & Zoomed WYSIWYG Paint Canvas -->
+        <section class="exploded-pane" id="exploded-pane" hidden>
+          <div class="exploded-card">
+            <div class="exploded-head" id="exploded-head">
+              <div class="exploded-head-left">
+                <button type="button" class="mini-btn exploded-back-btn" id="btn-exploded-back" hidden>← 拆件</button>
+                <div class="exploded-part-pills" id="exploded-part-pills" role="tablist" aria-label="身体组件">
+                  <button type="button" class="part-pill" data-exploded-part="ears">耳朵</button>
+                  <button type="button" class="part-pill" data-exploded-part="head">头部</button>
+                  <button type="button" class="part-pill" data-exploded-part="eyes">眼睛</button>
+                  <button type="button" class="part-pill" data-exploded-part="body">身体</button>
+                  <button type="button" class="part-pill" data-exploded-part="leftArm">左手臂</button>
+                  <button type="button" class="part-pill" data-exploded-part="rightArm">右手臂</button>
+                  <button type="button" class="part-pill" data-exploded-part="hindLeg">后腿</button>
+                  <button type="button" class="part-pill" data-exploded-part="hindPaws">坐姿后爪</button>
+                  <button type="button" class="part-pill" data-exploded-part="tail">尾巴</button>
+                </div>
+              </div>
+              <div class="exploded-head-right">
+                <label class="exploded-mirror-pill" title="左右对称绘制与配色">
+                  <input type="checkbox" id="exploded-mirror-toggle" checked />
+                  <span>对称</span>
+                </label>
+                <label class="mini-btn ps-import-img-label" for="import-layer-img-input" title="导入本地图片为独立透明图层（支持移动、缩放、旋转、去白底）">+ 导入图片</label>
+                <input id="import-layer-img-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden />
+                <button type="button" class="mini-btn danger" id="btn-exploded-clear-part" title="清空当前部位画作">清空</button>
+              </div>
+            </div>
+
+            <div class="exploded-canvas-wrap" id="exploded-canvas-wrap">
+              <canvas id="exploded-canvas" width="600" height="460" aria-label="小猫拆件与组件画笔编辑区"></canvas>
+
+              <!-- Top-left quick mode pill: Rect / Lasso / Brush / Eraser / Bucket / Eyedropper -->
+              <div class="ps-quick-tools" id="ps-quick-tools" hidden role="toolbar" aria-label="常用工具快捷切换">
+                <button type="button" class="ps-quick-btn" data-quick-tool="selectRect" title="矩形选区（M）：框选局部像素移动、缩放或旋转">▭ 框选</button>
+                <button type="button" class="ps-quick-btn" data-quick-tool="selectLasso" title="套索选区（L）：自由圈选局部像素变换">◯ 套索</button>
+                <button type="button" class="ps-quick-btn active" data-quick-tool="draw" title="画笔（B）：切回当前画笔继续绘制">🖌 画笔</button>
+                <button type="button" class="ps-quick-btn" data-quick-tool="eraser" title="像素橡皮擦（E）：真正擦除当前透明纸像素">橡皮</button>
+                <button type="button" class="ps-quick-btn" data-quick-tool="bucket" title="像素油漆桶（G）：按容差填充封闭区域">填色</button>
+                <button type="button" class="ps-quick-btn" data-quick-tool="eyedropper" title="吸管（I）：从画布取色">吸管</button>
+              </div>
+              <button type="button" class="ps-layer-pill" id="ps-active-layer-pill" hidden title="点击展开或切换当前编辑的透明纸图层">
+                <span class="ps-layer-pill-dot"></span>
+                <span>当前透明纸：<strong id="ps-active-layer-name">图层 1</strong></span>
+              </button>
+
+              <!-- Top-right PS-style collapsible floating corner panels (Brush / Body & Colors / Layers) -->
+              <div class="ps-floating-corner" id="ps-floating-corner" hidden>
+                <div class="ps-corner-tabs" role="tablist" aria-label="画板属性面板">
+                  <button type="button" class="ps-corner-tab" data-ps-tab="brush" aria-expanded="false" title="展开/收起笔刷设置（工具、颜色、粗细、透明度）">
+                    <span class="ps-color-dot" id="ps-brush-dot" style="background:#1A1A1E"></span>
+                    <span>笔刷</span>
+                  </button>
+                  <button type="button" class="ps-corner-tab" data-ps-tab="body" aria-expanded="false" title="展开/收起底色、渐变与身材设置">
+                    <span>底色/身材</span>
+                  </button>
+                  <button type="button" class="ps-corner-tab" data-ps-tab="layers" aria-expanded="false" title="展开/收起透明纸图层叠放面板">
+                    <span>图层</span>
+                    <span class="ps-tab-count" id="ps-layer-count">1</span>
+                  </button>
+                </div>
+
+                <div class="ps-corner-drawer" id="ps-corner-drawer" hidden>
+                  <div class="ps-drawer-bar">
+                    <span class="ps-drawer-title" id="ps-drawer-title">笔刷设置</span>
+                    <button type="button" class="ps-drawer-close" id="btn-ps-drawer-close" title="收起面板" aria-label="收起面板">×</button>
+                  </div>
+
+                  <!-- Tab 1: Brush Tools + Color + Size + Opacity + Tolerance -->
+                  <div class="ps-drawer-pane exploded-brush-dock" id="exploded-brush-dock" data-ps-pane="brush" hidden>
+                    <div class="brush-tools-row" role="toolbar" aria-label="画笔工具">
+                      <button type="button" class="brush-btn" data-brush-tool="selectRect" title="矩形选区（M）：框选像素区域，拖动移位、四角缩放、顶部旋转">▭ 框选</button>
+                      <button type="button" class="brush-btn" data-brush-tool="selectLasso" title="自由套索（L）：自由圈画选区做局部变换">◯ 套索</button>
+                      <button type="button" class="brush-btn" data-brush-tool="pen" title="硬边马克笔">硬笔</button>
+                      <button type="button" class="brush-btn active" data-brush-tool="calligraphy" title="毛笔：随运笔速度与压感变粗细出锋">毛笔</button>
+                      <button type="button" class="brush-btn" data-brush-tool="soft" title="柔边画笔：柔和羽化边缘">柔边</button>
+                      <button type="button" class="brush-btn" data-brush-tool="airbrush" title="喷枪：雾状柔边点喷，适合腮红与渐变">喷枪</button>
+                      <button type="button" class="brush-btn" data-brush-tool="smudge" title="涂抹：柔和过渡相邻像素色彩">涂抹</button>
+                      <button type="button" class="brush-btn" data-brush-tool="fillBrush" title="色块笔：自由圈画闭合填色">色块</button>
+                      <button type="button" class="brush-btn" data-brush-tool="bucket" title="像素油漆桶（G）：容差洪水填充闭合区域">油漆桶</button>
+                      <button type="button" class="brush-btn" data-brush-tool="eraser" title="像素橡皮擦（E）：真像素擦除当前透明纸，露出下层">橡皮</button>
+                      <button type="button" class="brush-btn" data-brush-tool="eyedropper" title="吸管（I）：从画布取色">吸管</button>
+                    </div>
+
+                    <div class="brush-params-row">
+                      <div class="brush-color-group">
+                        <input type="color" id="exploded-brush-color" value="#1A1A1E" aria-label="画笔颜色" />
+                        <div class="exploded-swatches" id="exploded-swatches"></div>
+                      </div>
+                      <div class="brush-sliders-group">
+                        <label class="brush-mini-slider">
+                          <span>粗细</span>
+                          <input type="range" id="exploded-brush-size" min="0.2" max="24" step="0.1" value="4.2" />
+                          <input type="number" class="brush-num-input tabular" id="exploded-brush-size-val" min="0.2" max="24" step="0.1" value="4.2" aria-label="画笔粗细数值" />
+                        </label>
+                        <label class="brush-mini-slider">
+                          <span>透明</span>
+                          <input type="range" id="exploded-brush-alpha" min="0.05" max="1" step="0.01" value="1" />
+                          <span class="brush-num-unit"><input type="number" class="brush-num-input tabular" id="exploded-brush-alpha-val" min="5" max="100" step="1" value="100" aria-label="画笔透明度百分比" /><span>%</span></span>
+                        </label>
+                        <label class="brush-mini-slider" id="exploded-bucket-tol-row" hidden>
+                          <span>容差</span>
+                          <input type="range" id="exploded-bucket-tol" min="0" max="140" step="1" value="32" />
+                          <span class="brush-num-unit"><input type="number" class="brush-num-input tabular" id="exploded-bucket-tol-val" min="0" max="140" step="1" value="32" aria-label="油漆桶容差" /></span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Tab 2: Body Proportions, Part Colors & Gradient -->
+                  <div class="ps-drawer-pane exploded-part-inspector" id="exploded-part-inspector" data-ps-pane="body" hidden></div>
+
+                  <!-- Tab 3: PS-Style Transparent Layers Stack -->
+                  <div class="ps-drawer-pane ps-layers-pane" id="exploded-layers-pane" data-ps-pane="layers" hidden></div>
+                </div>
+              </div>
+
+              <!-- Selection / Imported Image floating action bar -->
+              <div class="ps-selection-bar" id="ps-selection-bar" hidden>
+                <span class="ps-sel-info" id="ps-sel-info">已框选局部像素</span>
+                <button type="button" class="ps-sel-btn primary" id="btn-sel-commit" title="确定落位合并回当前层（Enter）">✓ 落位</button>
+                <button type="button" class="ps-sel-btn" id="btn-sel-dup" title="原地复制一份（Ctrl/⌘+D）">复制</button>
+                <button type="button" class="ps-sel-btn" id="btn-sel-debg" hidden title="自动去除白底或纯色背景">去白底</button>
+                <button type="button" class="ps-sel-btn danger" id="btn-sel-del" title="删除选区内容（Delete）">删除</button>
+                <button type="button" class="ps-sel-btn" id="btn-sel-clear" title="取消（Esc）">取消</button>
+              </div>
+
+              <div class="exploded-zoom-bar" id="exploded-zoom-bar" hidden role="group" aria-label="画布缩放与平移">
+                <button type="button" class="zoom-pill-btn" id="btn-part-zoom-out" title="缩小画布（滚轮向下 / -）" aria-label="缩小画布">−</button>
+                <button type="button" class="zoom-pill-val tabular" id="btn-part-zoom-reset" title="点击复位 100%（快捷键 0）">100%</button>
+                <button type="button" class="zoom-pill-btn" id="btn-part-zoom-in" title="放大画布（滚轮向上 / +）" aria-label="放大画布">+</button>
+                <span class="zoom-pill-sep" aria-hidden="true"></span>
+                <button type="button" class="zoom-pill-btn zoom-pan-btn" id="btn-part-pan-toggle" title="抓手平移（也可按住空格或右键拖动）" aria-label="抓手平移">
+                  <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6.5 10.5V5.5a1 1 0 1 1 2 0v4M8.5 9V4.2a1 1 0 1 1 2 0V9M10.5 9V4.8a1 1 0 1 1 2 0V9.5M12.5 9.5V6.6a1 1 0 1 1 2 0v5.1a4.8 4.8 0 0 1-4.8 4.8H9.2a4.4 4.4 0 0 1-3.6-1.9l-1.9-2.7a1 1 0 0 1 1.6-1.2l1.2 1.3"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom-Left Horizontal Accessory Carousel Dock (aligns bottom flush with right 2.5D stage) -->
+          <div class="deco-dock-card" id="deco-dock-card" aria-label="配饰横向选择条">
+            <div class="deco-dock-head">
+              <div class="deco-dock-head-left">
+                <span class="deco-dock-title">配饰</span>
+                <div class="deco-dock-cats" id="deco-category-pills" role="group" aria-label="配饰分类">
+                  <button type="button" class="pill active" data-cat="all">全部</button>
+                  <button type="button" class="pill" data-cat="headTop">头顶</button>
+                  <button type="button" class="pill" data-cat="face">脸部</button>
+                  <button type="button" class="pill" data-cat="neck">颈部</button>
+                  <button type="button" class="pill" data-cat="tailTip">尾尖</button>
+                </div>
+              </div>
+              <div class="deco-dock-head-right">
+                <label class="mini-btn deco-dock-upload" for="deco-file-input" title="上传自定义透明贴纸或配饰图片">+ 上传</label>
+                <button type="button" class="mini-btn" id="btn-open-deco-drawer" title="管理已佩戴配饰、调整层级或精确微调">已戴 <span class="tabular" id="deco-dock-count">0</span></button>
+                <button type="button" class="mini-btn deco-dock-toggle-btn" id="btn-deco-dock-toggle" title="折叠或展开配饰条以放大绘画区" aria-expanded="true">收起</button>
+              </div>
+            </div>
+            <div class="deco-dock-track">
+              <button type="button" class="deco-scroll-btn" id="btn-deco-scroll-left" aria-label="向左浏览配饰" title="向左滑动">‹</button>
+              <div class="deco-gallery deco-gallery-strip" id="deco-gallery"></div>
+              <button type="button" class="deco-scroll-btn" id="btn-deco-scroll-right" aria-label="向右浏览配饰" title="向右滑动">›</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT (Hero on Opening Load, Floating Transparent Desktop Pet during Editing) -->
+        <section class="stage-column" id="stage-column">
+          <div class="stage-card" id="stage-card">
+            <div class="stage-header">
+              <div class="stage-title-group">
+                <span class="stage-badge" id="stage-coat-badge">实时 2.5D 桌宠</span>
+                <span class="stage-hint" id="stage-hint">追视线 · 敲键盘 · 轻抚眯眼 · 按住可拖放</span>
+              </div>
+              <div class="stage-header-actions">
+                <button type="button" class="chip" id="btn-turn-check-hero" title="三视图检查左转、正脸、向右转">转头检查</button>
+                <div class="backdrop-pills" role="group" aria-label="预览背景">
+                  <button type="button" class="chip active" data-bg="cream">暖米</button>
+                  <button type="button" class="chip" data-bg="slate">浅灰</button>
+                  <button type="button" class="chip" data-bg="dark">暗夜</button>
+                  <button type="button" class="chip" data-bg="checker">透明</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Hover-only micro toolbar shown when floating pet is active in editing mode -->
+            <div class="floating-pet-toolbar" id="floating-pet-toolbar" hidden>
+              <button type="button" class="fpet-btn btn-skeleton" id="btn-toggle-skeleton" title="在小猫身上拖动圆点调整双手间距、手臂根部与长短">调骨架</button>
+              <button type="button" class="fpet-btn" id="btn-turn-check" title="并排看向左转、正脸、向右转">转头检查</button>
+              <button type="button" class="fpet-btn" id="btn-pet-settings" title="悬浮桌宠外观与大小设置" aria-expanded="false">⚙</button>
+              <button type="button" class="fpet-btn" id="btn-pet-minimize" title="临时收起到角落气泡">−</button>
+            </div>
+
+            <!-- Floating pet settings popover -->
+            <div class="floating-pet-settings" id="floating-pet-settings" hidden>
+              <div class="fpet-set-row">
+                <span>桌宠大小</span>
+                <div class="fpet-size-ctrl">
+                  <button type="button" class="mini-btn" id="btn-pet-smaller" title="缩小桌宠">−</button>
+                  <span class="tabular" id="fpet-size-val">228px</span>
+                  <button type="button" class="mini-btn" id="btn-pet-larger" title="放大桌宠">+</button>
+                </div>
+              </div>
+              <div class="fpet-set-row">
+                <span>键盘配色</span>
+                <select id="keyboard-theme-select">
+                  <option value="classicMilk">经典奶白暖黄</option>
+                  <option value="midnightHacker">暗夜极客黑</option>
+                  <option value="retroCream">复古奶油灰</option>
+                </select>
+              </div>
+              <div class="fpet-set-row">
+                <span>默认瞳色</span>
+                <select id="eye-theme-select">
+                  <option value="neonChartreuse">荧光黄绿</option>
+                  <option value="siameseBlue">暹罗冰蓝</option>
+                  <option value="warmAmber">琥珀金瞳</option>
+                  <option value="softAmber">柔和琥珀</option>
+                  <option value="referenceHazel">淡金青绿</option>
+                  <option value="iceCyan">冰晶浅蓝</option>
+                </select>
+              </div>
+              <div class="fpet-set-actions">
+                <button type="button" class="mini-btn" id="btn-toggle-white-outline" title="切换桌宠贴纸白边">白边</button>
+                <button type="button" class="mini-btn" id="btn-snapshot" title="保存当前预览 PNG">存图</button>
+                <button type="button" class="mini-btn" id="btn-pet-reset-pos" title="恢复右下角默认大小与位置">归位</button>
+              </div>
+            </div>
+
+            <div class="canvas-frame bg-cream" id="canvas-frame">
+              <canvas id="cat-canvas" width="720" height="640" tabindex="0" aria-label="小猫实时互动预览区"></canvas>
+              <button type="button" id="btn-remove-selected-deco" class="deco-remove-handle" title="删除配饰" aria-label="删除配饰" aria-keyshortcuts="Delete Backspace" hidden>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="m3 3 6 6m0-6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </button>
+              <div class="canvas-overlay-badge" id="deco-banner" hidden>
+                <span>调整配饰：拖动移动位置 · 拖右下角缩放 · 拖顶部圆点旋转 · Delete 删除</span>
+                <button type="button" id="btn-exit-deco-edit" class="mini-btn">完成调整</button>
+              </div>
+              <button type="button" class="fpet-resize-handle" id="btn-pet-resize" hidden title="拖动调整悬浮小猫大小" aria-label="调整悬浮小猫大小"></button>
+            </div>
+
+            <!-- Hero Opening Action Bar (visible only before user clicks Start Editing) -->
+            <div class="hero-start-bar" id="hero-start-bar">
+              <button type="button" class="btn btn-primary hero-start-btn" id="btn-hero-start">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 3.5a2.12 2.12 0 0 1 3 3L8 16l-4 1 1-4 9.5-9.5Z"/>
+                </svg>
+                <span>开始编辑</span>
+              </button>
+              <div class="hero-alt-links">
+                <button type="button" class="hero-link-btn" id="btn-hero-blank">白猫素胚</button>
+                <span class="hero-link-dot" aria-hidden="true">·</span>
+                <button type="button" class="hero-link-btn" id="btn-hero-photo">传猫照生成</button>
+                <span class="hero-link-dot" aria-hidden="true">·</span>
+                <button type="button" class="hero-link-btn" id="btn-hero-templates">换模板</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Minimized corner bubble when user clicks "−" on floating pet -->
+          <button type="button" class="fpet-minimized-bubble" id="floating-pet-bubble" hidden title="点击展开悬浮小猫预览">
+            <span class="fpet-bubble-icon" aria-hidden="true">🐱</span>
+            <span>小猫</span>
+          </button>
+        </section>
+      </main>
+
+      <!-- Compact 3-View Turn Check Modal -->
+      <div class="modal-backdrop" id="turn-check-modal" hidden>
+        <div class="modal-card modal-turn-check" role="dialog" aria-modal="true" aria-label="转头三视图检查">
+          <div class="modal-head">
+            <div>
+              <h3>转头三视图检查</h3>
+              <span class="muted-note">左转 / 正脸 / 右转实时效果，检查 3D 贴图球面过渡与接缝</span>
+            </div>
+            <button type="button" class="icon-btn" id="btn-close-turn-check" aria-label="关闭">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+            </button>
+          </div>
+          <div class="turn-check" id="turn-check">
+            <figure><canvas width="400" height="400" aria-label="向左转时的样子"></canvas><figcaption>向左转</figcaption></figure>
+            <figure><canvas width="400" height="400" aria-label="正脸的样子"></canvas><figcaption>正脸</figcaption></figure>
+            <figure><canvas width="400" height="400" aria-label="向右转时的样子"></canvas><figcaption>向右转</figcaption></figure>
+          </div>
+        </div>
+      </div>
+
+      <!-- Progressive Disclosure Slide-Over Backdrop -->
+      <div class="studio-drawer-backdrop" id="studio-drawer-backdrop" hidden></div>
+
+      <!-- Progressive Disclosure Drawer 1: More Tools (Photo-to-Skin / Templates / Global Colors / Shape / Advanced Bezier & JSON) -->
+      <aside class="studio-drawer" id="drawer-more" aria-label="更多工具" hidden>
+        <div class="studio-drawer-head">
+          <h3>更多创作工具</h3>
+          <button type="button" class="icon-btn" data-close-drawer aria-label="关闭">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+          </button>
+        </div>
+        <div class="panel-column drawer-panel-inner">
+          <nav class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="photo" role="tab">传猫照生成</button>
+            <button type="button" class="tab-btn" data-tab="templates" role="tab">模板库</button>
+            <button type="button" class="tab-btn" data-tab="palette" role="tab">全局毛色</button>
+            <button type="button" class="tab-btn" data-tab="shape" role="tab">全部体型</button>
+            <button type="button" class="tab-btn" data-tab="project" role="tab">多层原稿与源码</button>
+          </nav>
+
+          <div class="tab-panels">
+            <!-- TAB 1: Photo / Hand-Drawn Cat Generator -->
+            <section class="tab-panel active" id="tab-photo">
+              <div class="source-mode-bar">
+                <span class="source-mode-label">图片类型</span>
+                <div class="pill-grid" id="photo-source-pills" role="group" aria-label="上传图片类型">
+                  <button type="button" class="pill active" data-source="photo">真实猫照片</button>
+                  <button type="button" class="pill" data-source="drawing">手绘 / 板绘猫图</button>
+                </div>
+              </div>
+
+              <div class="drawing-mode-panel" id="drawing-mode-panel" hidden>
+                <div class="drawing-template-card">
+                  <div class="drawing-template-copy">
+                    <strong>下载原版手绘底图素材 (720×640 PNG)</strong>
+                    <span>导入 Procreate / PS / CSP 垫底上色，导出前隐藏参考层，拖回即可精准对齐</span>
+                  </div>
+                  <button type="button" class="mini-btn active" id="btn-download-template">下载底图</button>
+                </div>
+
+                <div class="drawing-mode-row">
+                  <span class="source-mode-label">导入方式</span>
+                  <div class="pill-grid" id="drawing-render-pills">
+                    <button type="button" class="pill active" data-dmode="original">原图直用（保留原画）</button>
+                    <button type="button" class="pill" data-dmode="vector">色块向量化</button>
+                  </div>
+                </div>
+
+                <div class="drawing-original-opts" id="drawing-original-opts">
+                  <div class="drawing-mode-row">
+                    <span class="source-mode-label">五官显示</span>
+                    <div class="pill-grid" id="drawing-eye-pills">
+                      <button type="button" class="pill active" data-deye="keep">保留原画五官</button>
+                      <button type="button" class="pill" data-deye="live">挖空启用动态眨眼</button>
+                    </div>
+                  </div>
+                  <div class="checkbox-row drawing-checks">
+                    <label><input type="checkbox" id="drawing-opt-remove-bg" checked /> 自动去白底 / 纯色背景</label>
+                    <label><input type="checkbox" id="drawing-opt-hide-base" checked /> 隐藏默认轮廓（纯显原画）</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="photo-dropzone" id="photo-dropzone">
+                <input id="photo-file-input" type="file" accept="image/*" hidden />
+                <div class="dropzone-empty" id="dropzone-empty">
+                  <div class="drop-icon" id="photo-drop-icon" aria-hidden="true">
+                    <svg viewBox="0 0 48 48" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="6" y="10" width="36" height="28" rx="6"/>
+                      <circle cx="18" cy="21" r="3.5"/>
+                      <path d="M8 33l10-9 7 6 6-5 9 8"/>
+                    </svg>
+                  </div>
+                  <p class="drop-title" id="photo-drop-title">拖入真实猫咪照片，或点击上传</p>
+                  <p class="drop-sub" id="photo-drop-sub">推荐正面清晰拍到花色与毛色 · 纯本地识别，不上传服务器</p>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-choose-photo">选择真实猫照片</button>
+                </div>
+
+                <div class="photo-workspace" id="photo-workspace" hidden>
+                  <div class="photo-canvas-wrap">
+                    <canvas id="photo-canvas" width="420" height="320"></canvas>
+                    <div class="photo-overlay-tip" id="photo-overlay-tip">橙色圈对准猫脸 · 拖动平移 · 滚轮缩放</div>
+                  </div>
+                  <div class="photo-toolbar">
+                    <button type="button" class="mini-btn" id="btn-recenter-frame">重新点猫鼻子</button>
+                    <button type="button" class="mini-btn" id="btn-skip-face" hidden>跳过，用整张图</button>
+                    <button type="button" class="mini-btn" id="btn-eyedrop-iris">吸取瞳色</button>
+                    <button type="button" class="mini-btn" id="btn-eyedrop-body">吸取主毛色</button>
+                    <button type="button" class="mini-btn" id="btn-change-photo">换一张图</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-section" id="photo-result-card">
+                <div class="section-head">
+                  <h2 id="photo-result-title">色块向量化提取</h2>
+                  <span class="status-tag" id="photo-archetype-tag">等待上传图片</span>
+                </div>
+
+                <div id="photo-summary-box" class="analysis-placeholder">
+                  上传真实猫咪照片或自己手绘的小猫图后，会直接按像素位置提取色块轮廓并拟合为可编辑的贝塞尔曲线分区，支持在「手绘花纹」中拖动锚点二次微调。
+                </div>
+
+                <div id="photo-controls" hidden>
+                  <div class="seg-preview-bar">
+                    <img id="photo-seg-img" class="seg-thumb" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="提取的色块分布图" />
+                    <div class="swatch-row" id="photo-swatches"></div>
+                  </div>
+
+                  <div id="photo-vector-controls">
+                  <div class="control-block">
+                    <div class="control-label">提取毛色数量</div>
+                    <div class="pill-grid" id="color-count-pills">
+                      <button type="button" class="pill" data-k="2">2 色</button>
+                      <button type="button" class="pill active" data-k="3">3 色（推荐）</button>
+                      <button type="button" class="pill" data-k="4">4 色</button>
+                      <button type="button" class="pill" data-k="5">5 色</button>
+                    </div>
+                  </div>
+
+                  <div class="control-block">
+                    <div class="control-label">配色风格</div>
+                    <div class="pill-grid" id="tone-pills">
+                      <button type="button" class="pill active" data-tone="balanced">柔和还原</button>
+                      <button type="button" class="pill" data-tone="vivid">萌系提亮</button>
+                      <button type="button" class="pill" data-tone="faithful">原图直取</button>
+                    </div>
+                  </div>
+
+                  <div class="control-block">
+                    <div class="control-label">虎斑条纹叠加</div>
+                    <div class="pill-grid" id="tabby-pills">
+                      <button type="button" class="pill active" data-tabby="auto">自动检测</button>
+                      <button type="button" class="pill" data-tabby="on">强制叠加</button>
+                      <button type="button" class="pill" data-tabby="off">关闭条纹</button>
+                    </div>
+                  </div>
+
+                  <div class="slider-row">
+                    <label>色块曲线平滑度</label>
+                    <input type="range" id="photo-smoothness" min="0.4" max="1.6" step="0.1" value="1.0" />
+                    <span class="slider-val" id="photo-smoothness-val">1.0</span>
+                  </div>
+
+                  <div class="checkbox-row">
+                    <label><input type="checkbox" id="photo-opt-colorpoint" checked /> 重点色柔焦面罩</label>
+                    <label><input type="checkbox" id="photo-opt-nose" checked /> 小鼻头与嘴巴</label>
+                    <label><input type="checkbox" id="photo-opt-pads" checked /> 匹配肉垫</label>
+                    <label><input type="checkbox" id="photo-opt-iris" checked /> 提取瞳色</label>
+                  </div>
+
+                  <button type="button" class="btn btn-primary btn-full" id="btn-regenerate-photo">
+                    重新提取色块并生成皮肤
+                  </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- TAB 2: Templates -->
+            <section class="tab-panel" id="tab-templates">
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>内置官方皮肤</h2>
+                  <span class="muted-note">点击载入并二次修改</span>
+                </div>
+                <div class="template-grid" id="official-template-grid"></div>
+              </div>
+
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>热门猫咪预设</h2>
+                  <span class="muted-note">均采用 v1 曲线分区</span>
+                </div>
+                <div class="template-grid" id="preset-template-grid"></div>
+              </div>
+            </section>
+
+            <!-- TAB 3: Palette -->
+            <section class="tab-panel" id="tab-palette">
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>毛色与五官调色板</h2>
+                  <span class="muted-note">支持 #RRGGBB / #RRGGBBAA</span>
+                </div>
+                <div id="palette-editor"></div>
+              </div>
+            </section>
+
+            <!-- TAB 4: Shape & Proportions -->
+            <section class="tab-panel" id="tab-shape">
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>骨架与体型轮廓</h2>
+                  <button type="button" class="mini-btn" id="btn-reset-shape">恢复默认体型</button>
+                </div>
+
+                <div class="control-block">
+                  <div class="control-label">基础骨架 (shape.build)</div>
+                  <div class="segmented" id="build-segmented">
+                    <button type="button" class="seg-btn active" data-build="standard">圆润标准 (standard)</button>
+                    <button type="button" class="seg-btn" data-build="sleek">修长纤细 (sleek)</button>
+                  </div>
+                </div>
+
+                <div class="control-block">
+                  <div class="control-label">头部花纹曲面 (headSurface)</div>
+                  <div class="segmented" id="surface-segmented">
+                    <button type="button" class="seg-btn active" data-surface="dome">3D 球面跟随 (dome)</button>
+                    <button type="button" class="seg-btn" data-surface="plane">平面贴图 (plane)</button>
+                  </div>
+                </div>
+
+                <div id="shape-sliders" class="slider-list"></div>
+              </div>
+            </section>
+
+            <!-- TAB 5: Multi-Layer Source Project & Read-Only .kurocat JSON -->
+            <section class="tab-panel" id="tab-project">
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>多层原稿备份与迁移</h2>
+                  <span class="muted-note">本地浏览器已通过 IndexedDB 实时自动保存</span>
+                </div>
+                <p class="muted-note" style="margin:0 0 10px;line-height:1.55;">
+                  正常「保存并应用」会压扁每块透明纸为轻量化 PNG；如需换设备或发给朋友保留剪贴蒙版、混合模式与全部图层继续画，可导出未合并原稿。
+                </p>
+                <div class="project-io-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-export-project">导出多层原稿 (.kurocat-layers.json)</button>
+                  <label class="btn btn-secondary btn-sm" for="import-project-input" style="cursor:pointer;">导入多层原稿</label>
+                  <input id="import-project-input" type="file" accept=".kurocat-layers.json,.json,application/json" hidden />
+                </div>
+              </div>
+
+              <details class="card-section json-details">
+                <summary>查看 / 复制 .kurocat 导出 JSON 源码</summary>
+                <div class="json-actions">
+                  <button type="button" class="mini-btn" id="btn-copy-json">复制 JSON</button>
+                  <span class="muted-note tabular" id="json-size-note">0 KB</span>
+                </div>
+                <pre id="json-preview" class="json-code"></pre>
+              </details>
+            </section>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Progressive Disclosure Drawer 2: Accessories & Custom Stickers -->
+      <aside class="studio-drawer" id="drawer-accessories" aria-label="配饰装扮" hidden>
+        <div class="studio-drawer-head">
+          <h3>配饰与贴纸装扮</h3>
+          <button type="button" class="icon-btn" data-close-drawer aria-label="关闭">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+          </button>
+        </div>
+        <div class="drawer-scroll-body">
+          <section class="tab-panel active" id="tab-decorations">
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>已佩戴配饰</h2>
+                  <div class="inline-actions">
+                    <span class="muted-note tabular" id="decos-count">0 / 8</span>
+                    <button type="button" class="mini-btn danger" id="btn-clear-decos">全部摘下</button>
+                  </div>
+                </div>
+                <div id="decos-active-list" class="layer-list"></div>
+
+                <div id="deco-inspector" class="deco-inspector" hidden>
+                  <div class="deco-inspector-head">
+                    <strong id="deco-inspector-title">正在微调配饰</strong>
+                    <div class="inline-actions">
+                      <button type="button" class="mini-btn" id="btn-deco-center">水平居中</button>
+                      <button type="button" class="mini-btn" id="btn-deco-reset">重置位置</button>
+                    </div>
+                  </div>
+
+                  <div class="control-block">
+                    <div class="control-label">佩戴部位</div>
+                    <div class="pill-grid" id="deco-anchor-pills">
+                      <button type="button" class="pill" data-anchor="headTop">头顶</button>
+                      <button type="button" class="pill" data-anchor="face">脸部</button>
+                      <button type="button" class="pill" data-anchor="neck">颈部</button>
+                      <button type="button" class="pill" data-anchor="tailTip">尾尖</button>
+                    </div>
+                  </div>
+
+                  <div class="slider-list deco-sliders">
+                    <div class="slider-row">
+                      <label>左右偏移</label>
+                      <input type="range" id="deco-offset-x" min="-120" max="120" step="1" value="0" />
+                      <span class="slider-val" id="deco-offset-x-val">0</span>
+                    </div>
+                    <div class="slider-row">
+                      <label>上下偏移</label>
+                      <input type="range" id="deco-offset-y" min="-120" max="120" step="1" value="0" />
+                      <span class="slider-val" id="deco-offset-y-val">0</span>
+                    </div>
+                    <div class="slider-row">
+                      <label>大小缩放</label>
+                      <input type="range" id="deco-scale" min="0.15" max="3.0" step="0.02" value="1.0" />
+                      <span class="slider-val" id="deco-scale-val">1.00</span>
+                    </div>
+                    <div class="slider-row">
+                      <label>旋转角度</label>
+                      <input type="range" id="deco-rotation" min="-180" max="180" step="1" value="0" />
+                      <span class="slider-val" id="deco-rotation-val">0°</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-section">
+                <div class="section-head">
+                  <h2>上传自定义配饰</h2>
+                  <span class="muted-note">PNG / WebP / JPG / SVG</span>
+                </div>
+                <div class="deco-upload-zone" id="deco-upload-zone">
+                  <input id="deco-file-input" type="file" accept="image/png,image/webp,image/jpeg,image/gif,image/svg+xml" hidden />
+                  <p class="deco-upload-title">拖入透明贴纸或配饰图片，或点击上传</p>
+                  <p class="deco-upload-sub">自动缩放到规范尺寸并打包进 .kurocat</p>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-upload-deco">选择配饰图片</button>
+                </div>
+                <div class="deco-upload-opts">
+                  <div class="mini-group">
+                    <span class="mini-label">默认佩戴到</span>
+                    <select id="deco-upload-anchor">
+                      <option value="headTop">头顶（帽子 / 发卡）</option>
+                      <option value="face">脸部（眼镜 / 贴纸）</option>
+                      <option value="neck">颈部（项圈 / 围巾）</option>
+                      <option value="tailTip">尾尖（蝴蝶结 / 挂件）</option>
+                    </select>
+                  </div>
+                  <label class="deco-bg-check">
+                    <input type="checkbox" id="deco-upload-remove-bg" />
+                    <span>自动去纯色底（适合白底图片）</span>
+                  </label>
+                </div>
+              </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- VIEW 2: Community Plaza (Skins / Accessories / Keyboards) -->
+      <main class="plaza-shell" id="plaza-view" hidden>
+        <div class="plaza-subbar">
+          <div class="plaza-tabs-inline" role="tablist" aria-label="广场分类">
+            <button type="button" class="plaza-tab-pill active" data-plaza-tab="skins" role="tab">
+              皮肤广场 <span class="tabular" id="plaza-skins-count">0</span>
+            </button>
+            <button type="button" class="plaza-tab-pill" data-plaza-tab="accessories" role="tab">
+              饰品广场 <span class="tabular" id="plaza-accessories-count">0</span>
+            </button>
+            <button type="button" class="plaza-tab-pill" data-plaza-tab="keyboards" role="tab">
+              键盘广场 <span class="tabular" id="plaza-keyboards-count">0</span>
+            </button>
+          </div>
+          <div class="plaza-filter-row" id="plaza-filter-row"></div>
+        </div>
+
+        <section id="plaza-skins-panel">
+          <div class="plaza-grid" id="plaza-skins-grid"></div>
+          <div class="plaza-empty" id="plaza-skins-empty" hidden>
+            没有找到匹配的皮肤。你可以清空筛选关键词，或者点击右上角「打包投稿」分享第一只小猫。
+          </div>
+        </section>
+
+        <section id="plaza-accessories-panel" hidden>
+          <div class="plaza-acc-grid" id="plaza-accessories-grid"></div>
+          <div class="plaza-empty" id="plaza-accessories-empty" hidden>
+            没有找到匹配的饰品。试试切换佩戴部位，或投稿你的原创贴纸。
+          </div>
+        </section>
+
+        <section id="plaza-keyboards-panel" hidden>
+          <div class="plaza-kb-grid" id="plaza-keyboards-grid"></div>
+          <div class="plaza-empty" id="plaza-keyboards-empty" hidden>
+            没有找到匹配的键盘配色。你可以切换筛选标签，或投稿一套你喜欢的 65% 机械键盘配色。
+          </div>
+        </section>
+      </main>
+
+      <!-- VIEW 3: Submission Guide (Agent One-Click Prompt + Full Spec + Issue Fallback) -->
+      <main class="guide-shell" id="guide-view" hidden>
+        <article class="guide-article">
+          <!-- Top Highlight: Copy-Paste Prompt for AI Agents -->
+          <section class="agent-prompt-section">
+            <div class="guide-lead">
+              <h2>有 AI Agent？复制下面这段话发给它就能自动投稿</h2>
+              <p>
+                如果你正在使用 <strong>豆包工作、Workbuddy、Codex、Claude Code、Antigravity、Cursor、OpenClaw</strong> 等具备文件操作或 Git 能力的 AI Agent，不需要手动研究目录结构，把下方提示词和你的文件（皮肤 <code>.kurocat</code>、饰品透明 PNG 或键盘配色想法）一起发给它，Agent 会自动完成 Fork、Star、Clone、打包、规范校验并提交 Pull Request。
+              </p>
+            </div>
+
+            <div class="prompt-toolbar">
+              <div class="prompt-mode-tabs" id="agent-prompt-tabs" role="tablist" aria-label="选择投稿类型提示词">
+                <button type="button" class="pill active" data-prompt-kind="all">全能通用版</button>
+                <button type="button" class="pill" data-prompt-kind="skin">投稿皮肤</button>
+                <button type="button" class="pill" data-prompt-kind="accessory">投稿饰品</button>
+                <button type="button" class="pill" data-prompt-kind="keyboard">投稿键盘</button>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-copy-agent-prompt">
+                <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="6" y="6" width="9" height="9" rx="1.5"/>
+                  <path d="M4.5 12H4a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 4 2h7a1.5 1.5 0 0 1 1.5 1.5V4"/>
+                </svg>
+                <span id="copy-prompt-label">复制发给 Agent</span>
+              </button>
+            </div>
+
+            <pre class="agent-prompt-box" id="agent-prompt-text"></pre>
+          </section>
+
+          <hr class="guide-divider" />
+
+          <!-- Full Technical Spec for Agents & Contributors -->
+          <section class="guide-section">
+            <h2>给 Agent 与开发者的投稿规范</h2>
+            <p class="guide-prose">
+              KuroCat 广场采用 <strong>每件作品独立目录</strong> 的零冲突架构：所有投稿只需新增自己的子目录，<strong>严禁手动修改 <code>index.json</code></strong>。提交 PR 后，GitHub Actions 会自动运行 <code>node scripts/validate-community.mjs</code> 校验格式与体积；合并进 <code>main</code> 后自动重建索引并部署到 GitHub Pages。
+            </p>
+
+            <div class="spec-grid">
+              <div class="spec-block">
+                <div class="spec-block-head">
+                  <h3>1. 投稿皮肤</h3>
+                  <code>community/&lt;slug&gt;/</code>
+                </div>
+                <ul class="spec-list">
+                  <li><strong>skin.kurocat</strong>（必填）：符合 v1 规范的皮肤 JSON，体积 ≤ 2 MB。</li>
+                  <li><strong>meta.json</strong>（必填）：包含 <code>title</code>、<code>author</code>、<code>authorUrl</code>（可选）、<code>description</code>（≤ 180 字）、<code>tags</code>（1–6 个）、<code>createdAt</code>（<code>YYYY-MM-DD</code>）。</li>
+                  <li><strong>preview.gif / .webp / .png</strong>（可选，≤ 5 MB）：展示在皮肤广场卡片上；不上传则自动使用实时 2.5D 互动渲染。</li>
+                </ul>
+                <pre class="guide-code">{
+  "title": "草莓奶油三花猫",
+  "author": "你的昵称",
+  "authorUrl": "https://github.com/your-id",
+  "description": "粉白软萌三花配浅蓝瞳，支持直接二创改花斑。",
+  "tags": ["三花猫", "原创配色", "软萌"],
+  "createdAt": "2026-11-24"
+}</pre>
+              </div>
+
+              <div class="spec-block">
+                <div class="spec-block-head">
+                  <h3>2. 投稿饰品</h3>
+                  <code>community-accessories/&lt;slug&gt;/</code>
+                </div>
+                <ul class="spec-list">
+                  <li><strong>accessory.png</strong>（必填）：透明底 PNG，体积 ≤ 1 MB，尺寸 ≤ 1024×1024（推荐 2× 透明贴纸）。</li>
+                  <li><strong>meta.json</strong>（必填）：除通用字段外，必须声明 <code>anchor</code>（<code>headTop</code> / <code>face</code> / <code>neck</code> / <code>tailTip</code>）及默认位置参数 <code>offsetX</code>、<code>offsetY</code>、<code>scale</code>、<code>rotation</code>。</li>
+                  <li><strong>preview.gif / .png</strong>（可选）：若不提供则直接展示 <code>accessory.png</code>。</li>
+                </ul>
+                <pre class="guide-code">{
+  "title": "招财小鱼发卡",
+  "author": "你的昵称",
+  "authorUrl": "https://github.com/your-id",
+  "description": "卡在耳边的元气小鱼干发卡。",
+  "anchor": "headTop",
+  "offsetX": 22,
+  "offsetY": -4,
+  "scale": 0.82,
+  "rotation": 14,
+  "tags": ["头饰", "可爱"],
+  "createdAt": "2026-11-24"
+}</pre>
+              </div>
+
+              <div class="spec-block">
+                <div class="spec-block-head">
+                  <h3>3. 投稿键盘</h3>
+                  <code>community-keyboards/&lt;slug&gt;/</code>
+                </div>
+                <ul class="spec-list">
+                  <li><strong>keyboard.json</strong>（必填，≤ 128 KB）：<code>formatVersion: 1</code>，含 <code>colors</code> 对象（<code>mouseBody</code>、<code>mouseBorder</code>、<code>wheel</code>、<code>base</code>、<code>deck</code>、<code>key</code>、<code>keyBorder</code>、<code>accent</code> 均为 <code>#RRGGBB</code>，外加布尔值 <code>darkText</code>）。</li>
+                  <li><strong>meta.json</strong>（必填）：包含 <code>title</code>、<code>author</code>、<code>description</code>、<code>tags</code>、<code>createdAt</code>。</li>
+                  <li><strong>preview.png / .gif</strong>（可选）：不提供则自动实时渲染 2.5D 键盘与鼠标预览。</li>
+                </ul>
+                <pre class="guide-code">{
+  "formatVersion": 1,
+  "name": "樱花奶盖 65%",
+  "author": "你的昵称",
+  "colors": {
+    "mouseBody": "#FFF6F8",
+    "mouseBorder": "#6B4252",
+    "wheel": "#F28BA8",
+    "base": "#5C3A48",
+    "deck": "#7D5264",
+    "key": "#FFF9FA",
+    "keyBorder": "#EBC8D4",
+    "accent": "#F28BA8",
+    "darkText": true
+  }
+}</pre>
+              </div>
+            </div>
+
+            <div class="verify-cmd-box">
+              <div class="verify-cmd-title">提交 PR 前的本地校验命令（Node.js 18+，零依赖）</div>
+              <pre class="guide-code">node scripts/validate-community.mjs &amp;&amp; node scripts/build-plaza-index.mjs</pre>
+              <p class="muted-note">注意：<code>slug</code> 目录名仅允许小写英文字母、数字和连字符（2–49 字符），且只提交你新增的子目录文件，不要把本地生成的 <code>index.json</code> 变动混进 PR（或按 CI 提示保持干净）。</p>
+            </div>
+          </section>
+
+          <hr class="guide-divider" />
+
+          <!-- Fallback for Non-Coders Without an Agent -->
+          <section class="guide-fallback">
+            <div class="fallback-copy">
+              <h2>没有 AI Agent，也不会用 Git 提 PR？</h2>
+              <p>没关系！你可以直接点击下面的 GitHub Issue 表单，把文件拖进网页文本框并填写作者与简介，维护者审核后会帮你打包上架到广场。</p>
+            </div>
+            <div class="fallback-actions">
+              <a class="btn btn-primary" href="https://github.com/chanke17/KuroCat-Workshop/issues/new?template=submit-skin.yml" target="_blank" rel="noopener">提 Issue 投稿皮肤</a>
+              <a class="btn btn-secondary" href="https://github.com/chanke17/KuroCat-Workshop/issues/new?template=submit-accessory.yml" target="_blank" rel="noopener">提 Issue 投稿饰品</a>
+              <a class="btn btn-secondary" href="https://github.com/chanke17/KuroCat-Workshop/issues/new?template=submit-keyboard.yml" target="_blank" rel="noopener">提 Issue 投稿键盘</a>
+              <button type="button" class="btn btn-secondary" id="btn-fallback-packager">用网页打包助手生成文件</button>
+            </div>
+          </section>
+        </article>
+      </main>
+    </div>
+  </div>
+
+  <!-- Interactive 7-Pose Skin Play Modal -->
+  <div class="modal-backdrop" id="plaza-play-modal" hidden>
+    <div class="modal-card modal-play">
+      <div class="modal-head">
+        <div>
+          <h3 id="play-modal-title">皮肤试玩</h3>
+          <div class="play-modal-author" id="play-modal-author"></div>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-play-modal" aria-label="关闭">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="play-modal-body">
+        <div class="play-stage-wrap" id="play-stage-wrap">
+          <canvas id="play-modal-canvas" width="540" height="480" tabindex="0" aria-label="皮肤试玩实时互动预览区"></canvas>
+          <p class="play-live-hint">敲键盘打字 · 狂甩鼠标晕倒 · 轻抚撸猫 · 按住拎起拖拽</p>
+          <div class="play-pose-bar" id="play-pose-bar" role="group" aria-label="试玩动作预览">
+            <button type="button" class="pose-pill active" data-play-pose="idle">自由互动</button>
+            <button type="button" class="pose-pill" data-play-pose="typing">打字</button>
+            <button type="button" class="pose-pill" data-play-pose="anger">生气</button>
+            <button type="button" class="pose-pill" data-play-pose="dizzy">晕倒</button>
+            <button type="button" class="pose-pill" data-play-pose="drag">拎起</button>
+            <button type="button" class="pose-pill" data-play-pose="petHead">撸猫</button>
+            <button type="button" class="pose-pill" data-play-pose="sleep">团球睡</button>
+            <button type="button" class="pose-pill" data-play-pose="hindFoot">踩键</button>
+            <button type="button" class="pose-pill" data-play-pose="tablet">数位板</button>
+          </div>
+        </div>
+        <div class="play-modal-info">
+          <p class="play-modal-desc" id="play-modal-desc"></p>
+          <div class="plaza-tags" id="play-modal-tags"></div>
+          <div class="play-modal-actions">
+            <button type="button" class="btn btn-primary" id="btn-play-download">下载并应用</button>
+            <button type="button" class="btn btn-secondary" id="btn-play-open-workshop">在工坊二次编辑</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Community Submission Packager Modal (Skins / Accessories / Keyboards) -->
+  <div class="modal-backdrop" id="submit-modal" hidden>
+    <div class="modal-card modal-submit">
+      <div class="modal-head">
+        <div>
+          <h3>投稿文件打包助手</h3>
+          <span class="muted-note">自动生成符合社区广场规范的资产文件与 meta.json</span>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-submit-modal" aria-label="关闭">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="submit-modal-body">
+        <div class="segmented segmented-3 submit-type-seg" id="submit-type-seg">
+          <button type="button" class="seg-btn active" data-submit-type="skin">投稿当前皮肤</button>
+          <button type="button" class="seg-btn" data-submit-type="accessory">投稿自定义饰品</button>
+          <button type="button" class="seg-btn" data-submit-type="keyboard">投稿键盘配色</button>
+        </div>
+
+        <div class="submit-form-grid">
+          <label class="submit-field">
+            <span>目录标识 slug（小写字母 / 数字 / 连字符）</span>
+            <input type="text" id="submit-slug" placeholder="例如：strawberry-cat" maxlength="48" />
+          </label>
+          <label class="submit-field">
+            <span>作品名称</span>
+            <input type="text" id="submit-title" placeholder="例如：草莓奶昔猫" maxlength="40" />
+          </label>
+          <label class="submit-field">
+            <span>制作人昵称</span>
+            <input type="text" id="submit-author" placeholder="你的昵称或 GitHub ID" maxlength="40" />
+          </label>
+          <label class="submit-field">
+            <span>制作人主页链接（可选）</span>
+            <input type="url" id="submit-author-url" placeholder="https://github.com/your-id" maxlength="200" />
+          </label>
+        </div>
+
+        <label class="submit-field">
+          <span>作品简介（展示在广场卡片上，最多 140 字）</span>
+          <textarea id="submit-desc" rows="2" maxlength="140" placeholder="介绍一下这件作品的灵感与特点…"></textarea>
+        </label>
+
+        <label class="submit-field">
+          <span>标签（空格或逗号分隔，最多 6 个）</span>
+          <input type="text" id="submit-tags" placeholder="例如：橘猫 治愈 原创配色" />
+        </label>
+
+        <!-- Accessory-specific options -->
+        <div id="submit-accessory-extra" class="submit-extra-box" hidden>
+          <div class="submit-form-grid">
+            <label class="submit-field">
+              <span>选择饰品 PNG（当前已佩戴或本地上传）</span>
+              <div class="submit-acc-pick-row">
+                <select id="submit-acc-worn-select">
+                  <option value="">-- 从本地选择 PNG 文件 --</option>
+                </select>
+                <label class="mini-btn" for="submit-acc-file">上传 PNG</label>
+                <input type="file" id="submit-acc-file" accept="image/png" hidden />
+              </div>
+            </label>
+            <label class="submit-field">
+              <span>默认佩戴部位 (anchor)</span>
+              <select id="submit-acc-anchor">
+                <option value="headTop">头顶 (headTop)</option>
+                <option value="face">脸部 (face)</option>
+                <option value="neck">颈部 (neck)</option>
+                <option value="tailTip">尾尖 (tailTip)</option>
+              </select>
+            </label>
+          </div>
+          <div class="submit-acc-preview-row" id="submit-acc-preview-row" hidden>
+            <img id="submit-acc-preview-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="饰品预览" />
+            <span id="submit-acc-preview-meta" class="muted-note"></span>
+          </div>
+        </div>
+
+        <!-- Keyboard-specific color customizer -->
+        <div id="submit-keyboard-extra" class="submit-extra-box" hidden>
+          <div class="kb-submit-preview-wrap">
+            <canvas id="submit-kb-preview-canvas" width="320" height="140"></canvas>
+          </div>
+          <div class="kb-color-grid">
+            <label class="kb-color-item"><span>键盘底座</span><input type="color" id="kb-col-base" value="#5C3A48" /></label>
+            <label class="kb-color-item"><span>键盘面板</span><input type="color" id="kb-col-deck" value="#7D5264" /></label>
+            <label class="kb-color-item"><span>常规键帽</span><input type="color" id="kb-col-key" value="#FFF9FA" /></label>
+            <label class="kb-color-item"><span>键帽描边</span><input type="color" id="kb-col-keyBorder" value="#EBC8D4" /></label>
+            <label class="kb-color-item"><span>强调主键</span><input type="color" id="kb-col-accent" value="#F28BA8" /></label>
+            <label class="kb-color-item"><span>鼠标机身</span><input type="color" id="kb-col-mouseBody" value="#FFF6F8" /></label>
+            <label class="kb-color-item"><span>鼠标轮廓</span><input type="color" id="kb-col-mouseBorder" value="#6B4252" /></label>
+            <label class="kb-color-item"><span>滚轮颜色</span><input type="color" id="kb-col-wheel" value="#F28BA8" /></label>
+          </div>
+          <label class="deco-bg-check">
+            <input type="checkbox" id="kb-col-darkText" checked />
+            <span>浅色键帽使用深色字符（暗色键盘请取消勾选）</span>
+          </label>
+        </div>
+
+        <div class="submit-path-banner">
+          <span>目标提交目录：</span>
+          <code id="submit-target-path">community/my-cat/</code>
+        </div>
+
+        <div class="submit-download-row">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-dl-submit-asset">下载 skin.kurocat</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-dl-submit-meta">下载 meta.json</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-dl-submit-preview">下载 preview.png（可选）</button>
+        </div>
+
+        <details class="submit-json-details">
+          <summary>预览生成的 meta.json</summary>
+          <pre id="submit-meta-preview" class="json-code"></pre>
+        </details>
+
+        <div class="submit-footer-links">
+          <button type="button" class="mini-btn" id="btn-submit-goto-guide">查看 AI Agent 自动投稿提示词</button>
+          <a class="mini-btn" id="btn-submit-issue-link" href="https://github.com/chanke17/KuroCat-Workshop/issues/new?template=submit-skin.yml" target="_blank" rel="noopener">不会 Git？直接提 Issue 投稿</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.6.0 Changelog Modal -->
+  <div class="modal-backdrop" id="changelog-modal" hidden>
+    <div class="modal-card modal-changelog" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
+      <div class="modal-head changelog-head">
+        <div class="changelog-title-wrap">
+          <span class="changelog-badge">v1.6.0</span>
+          <h3 id="changelog-modal-title">KuroCat v1.6.0 更新日志</h3>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-changelog" aria-label="关闭">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="changelog-list">
+        <div class="changelog-item">
+          <span class="changelog-dot"></span>
+          <div class="changelog-item-body">
+            <strong>全可见区「一叠透明纸」像素图层引擎</strong>
+            <p>12 个部位统一升级为透明图层，打开模板或皮肤自动光栅化；新增裁剪蒙版、Alpha 锁定、正片叠底/滤色/叠加混合模式、多画笔、油漆桶、矩形/套索选区变换与导入图片一键去白底。</p>
+          </div>
+        </div>
+        <div class="changelog-item">
+          <span class="changelog-dot"></span>
+          <div class="changelog-item-body">
+            <strong>真 3D 球面头部 + 四肢/尾巴弯曲贴图</strong>
+            <p>头部转头与俯仰采用 3D 球面逆映射并带缓存，手臂、后腿、尾巴及拎脖子采用弯曲条带网格贴图；支持独立眼球贴图与鼻/嘴直绘，爪尖与坐姿后爪不被默认色块遮挡，工坊、官网与 macOS / Windows / Linux 桌宠四端同步。</p>
+          </div>
+        </div>
+        <div class="changelog-item">
+          <span class="changelog-dot"></span>
+          <div class="changelog-item-body">
+            <strong>全屏大画板 + 悬浮透明小猫</strong>
+            <p>创作画板全屏展开，取消预设动作栏；预览小猫化为无边框透明桌宠，可任意拖到网页角落、拖拽缩放尺寸或收起为迷你气泡。</p>
+          </div>
+        </div>
+        <div class="changelog-item">
+          <span class="changelog-dot"></span>
+          <div class="changelog-item-body">
+            <strong>.kurocat v2 导出与分层工程持久化</strong>
+            <p>兼容 1.4.0–1.5.x 皮肤，自动写入最低兼容版本 minAppVersion: "1.6.0"，支持浏览器 IndexedDB 自动保存与 .kurocat-layers.json 工程导入导出。</p>
+          </div>
+        </div>
+      </div>
+      <div class="changelog-foot">
+        <span class="changelog-foot-note">需要 KuroCat 1.6.0+ 桌宠体验全部图层皮肤效果</span>
+        <button type="button" class="btn btn-primary" id="btn-changelog-ack">知道了，开始创作</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Support / Reward Floating Card -->
+  <div class="modal-backdrop reward-backdrop" id="reward-modal" hidden>
+    <div class="reward-floating-card" role="dialog" aria-modal="true" aria-labelledby="reward-modal-title">
+      <button type="button" class="icon-btn reward-close-btn" id="btn-close-reward-modal" aria-label="关闭">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>
+      </button>
+      <div class="reward-card-head">
+        <span class="reward-card-pill">♥ 微信赞赏</span>
+        <h3 id="reward-modal-title">请作者喝杯咖啡</h3>
+      </div>
+      <div class="reward-modal-qr-frame">
+
+      </div>
+      <p class="reward-modal-note">微信扫一扫 · 助力 KuroCat 持续更新</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./workshop/bridge.js"></script>
+  <script src="./workshop/i18n.js"></script>
+  <script src="./vendor/kurocat/spec.js"></script>
+  <script src="./vendor/kurocat/renderer.js"></script>
+  <script src="./workshop/pixel-layers.js"></script>
+  <script src="./workshop/decorations.js"></script>
+  <script src="./workshop/photo-analyzer.js"></script>
+  <script src="./workshop/app.js"></script>
+  <script src="./workshop/exploded-studio.js"></script>
+  <script src="./workshop/plaza.js"></script>
+  <script src="./workshop/select.js"></script>
+</body>
+</html>

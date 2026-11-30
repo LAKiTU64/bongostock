@@ -5,9 +5,9 @@ import { ConfigProvider, theme } from 'antdv-next'
 import { computed, defineAsyncComponent, onScopeDispose, ref, watch, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import BongoStockBrand from '@/components/BongoStockBrand.vue'
 import { getAntdLocale } from '@/locales/antd'
 import { PREFERENCE_DESTINATION } from '@/plugins/window'
-import { useAppStore } from '@/stores/app'
 import { useGeneralStore } from '@/stores/general'
 import { isMac } from '@/utils/platform'
 
@@ -25,7 +25,6 @@ const pages = {
 } as const
 
 const { t } = useI18n()
-const app = useAppStore()
 const general = useGeneralStore()
 const appWindow = getCurrentWebviewWindow()
 const current = ref<keyof typeof pages>('general')
@@ -65,11 +64,12 @@ onScopeDispose(() => {
 })
 watchEffect(() => document.documentElement.classList.toggle('dark', general.appearance.isDark))
 
+const controlWidth = 136
 const design = computed(() => {
   const dark = general.appearance.isDark
   return {
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-    components: { InputNumber: { controlWidth: 136 } },
+    components: { InputNumber: { controlWidth } },
     token: {
       colorPrimary: dark ? '#e5c3a4' : '#755946',
       colorLink: dark ? '#e5c3a4' : '#755946',
@@ -93,18 +93,14 @@ const design = computed(() => {
     <div
       class="preferences"
       :class="{ 'preferences-mac': isMac }"
+      :style="{ '--settings-control-width': `${controlWidth}px` }"
     >
       <aside class="preferences-sidebar">
         <div
           class="preferences-brand"
           data-tauri-drag-region
         >
-          <img
-            alt=""
-            data-tauri-drag-region
-            src="/logo.png"
-          >
-          <span data-tauri-drag-region>{{ app.name }}</span>
+          <BongoStockBrand />
         </div>
         <nav :aria-label="t('pages.preference.title')">
           <button

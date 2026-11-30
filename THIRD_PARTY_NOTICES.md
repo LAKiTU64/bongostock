@@ -24,7 +24,17 @@ MMmmmoko 的模型由 BongoStock 旧版使用。旧模型的相关素材和发�
 - License: MIT。原文见 `public/vendor/kurocat/LICENSE`。
 - Source revision: `254f18feccb049cc70c8613f31ac9c3411916b6c`
 
-桌宠使用该版本的 `renderer.js`、`spec.js`、四款 `skins/*.kurocat` 内置猫咪和 `assets/special/` 渲染素材。同步上游时成组更新这些文件，并核对素材依赖。
+桌宠使用该版本的 `renderer.js`、`spec.js`、四款 `skins/*.kurocat` 内置猫咪和 `assets/special/` 渲染素材。内嵌工坊由同一版本的编辑器和社区广场改编，复用客户端的皮肤导入与应用流程。同步上游时核对渲染和编辑器的素材依赖。
+
+BongoStock 的本地 MCP 使用工坊的皮肤规范。部分桌宠设置参照 [KuroCat v1.6.2](https://github.com/chanke17/KuroCat/tree/v1.6.2) 的行为实现。社区作品的署名和许可由各作品作者提供。
+
+## Allo
+
+- Project: <https://github.com/joshpuckett/allo>
+- Copyright: 2026 Josh Puckett and 2016 The Inter Project Authors
+- License: [SIL Open Font License 1.1](https://github.com/joshpuckett/allo/blob/main/OFL.txt)
+
+BongoStock 字标使用 Allo 字形转换的 SVG 路径。
 
 ## 行情数据与资讯接口
 

@@ -7,6 +7,7 @@ const props = defineProps<{
   options: readonly (readonly [T, string])[]
   label: string
   alignEnd?: boolean
+  disabled?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 const menuId = useId()
@@ -33,7 +34,7 @@ async function focusOption(index: number) {
 }
 
 function show(edge?: 'first' | 'last') {
-  if (!props.options.length) return
+  if (props.disabled || !props.options.length) return
   const bounds = root.value?.getBoundingClientRect()
   const panel = root.value?.closest('.news-panel')?.getBoundingClientRect()
   if (bounds && panel && root.value?.offsetHeight) {
@@ -95,6 +96,7 @@ watch(() => props.options, () => close())
     @click.stop
     @focusout="onFocusout"
     @keydown="onKeydown"
+    @mousedown.left.prevent
     @pointerdown.stop
     @wheel.stop
   >
@@ -105,6 +107,7 @@ watch(() => props.options, () => close())
       aria-haspopup="listbox"
       :aria-label="`${label}：${selectedLabel}`"
       class="filter-trigger"
+      :disabled="disabled || options.length === 0"
       :title="label"
       type="button"
       @click="open ? close() : show()"
@@ -153,7 +156,7 @@ watch(() => props.options, () => close())
   position: relative;
   min-width: 0;
   height: 19px;
-  color: #655b5c;
+  color: var(--panel-secondary);
   font-size: 9px;
 }
 .filter-trigger,
@@ -172,9 +175,9 @@ watch(() => props.options, () => close())
 .filter-trigger {
   height: 19px;
   padding: 0 4px;
-  border: 1px solid rgb(68 61 62 / 12%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 12%));
   border-radius: 5px;
-  background: rgb(255 255 255 / 65%);
+  background: rgb(var(--panel-card-rgb) / 65%);
 }
 .filter-trigger > span {
   min-width: 0;
@@ -202,15 +205,16 @@ watch(() => props.options, () => close())
   top: calc(100% + 4px);
   left: 0;
   box-sizing: border-box;
-  min-width: 72px;
+  min-width: max(72px, 100%);
+  max-width: var(--filter-menu-width, 170px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 3px;
-  border: 1px solid rgb(68 61 62 / 16%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 16%));
   border-radius: 6px;
-  background: #fffaf3;
-  box-shadow: 0 2px 7px rgb(68 61 62 / 12%);
-  scrollbar-color: #b7ada8 transparent;
+  background: var(--panel-surface);
+  box-shadow: 0 2px 7px rgb(var(--panel-tint-rgb) / 12%);
+  scrollbar-color: var(--panel-scrollbar) transparent;
   scrollbar-width: thin;
 }
 .filter-options.align-end {
@@ -223,7 +227,7 @@ watch(() => props.options, () => close())
   border: 0;
   border-radius: 3px;
   background: transparent;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .filter-option svg {
   visibility: hidden;
@@ -232,16 +236,20 @@ watch(() => props.options, () => close())
   visibility: visible;
 }
 .filter-option[aria-selected='true'] {
-  background: rgb(68 61 62 / 8%);
+  background: rgb(var(--panel-tint-rgb) / 8%);
   font-weight: 600;
 }
-.filter-trigger:hover,
+.filter-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.filter-trigger:hover:not(:disabled),
 .filter-trigger[aria-expanded='true'],
 .filter-option:hover {
-  background: rgb(68 61 62 / 12%);
+  background: rgb(var(--panel-tint-rgb) / 12%);
 }
 .filter-trigger:focus-visible,
 .filter-option:focus {
-  box-shadow: inset 0 0 0 2px #817576;
+  box-shadow: inset 0 0 0 2px var(--panel-muted);
 }
 </style>

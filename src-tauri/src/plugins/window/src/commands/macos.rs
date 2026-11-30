@@ -1,7 +1,38 @@
 #![allow(deprecated)]
 use crate::MAIN_WINDOW_LABEL;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, PhysicalPosition, Runtime, WebviewWindow, command};
 use tauri_nspanel::{CollectionBehavior, ManagerExt, PanelLevel};
+
+static FULLSCREEN_OVERLAY: AtomicBool = AtomicBool::new(true);
+
+fn pet_collection_behavior(visible: bool) -> CollectionBehavior {
+    let behavior = CollectionBehavior::new().stationary();
+    let behavior = if visible {
+        behavior.can_join_all_spaces()
+    } else {
+        behavior.move_to_active_space()
+    };
+    if FULLSCREEN_OVERLAY.load(Ordering::Relaxed) {
+        behavior.full_screen_auxiliary()
+    } else {
+        behavior
+    }
+}
+
+pub fn set_pet_fullscreen_overlay<R: Runtime>(
+    app: &AppHandle<R>,
+    enabled: bool,
+) -> Result<(), String> {
+    FULLSCREEN_OVERLAY.store(enabled, Ordering::Relaxed);
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        if let Ok(panel) = handle.get_webview_panel(MAIN_WINDOW_LABEL) {
+            panel.set_collection_behavior(pet_collection_behavior(panel.is_visible()).into());
+        }
+    })
+    .map_err(|error| error.to_string())
+}
 
 enum MacOSPanelStatus {
     Show,
@@ -27,24 +58,11 @@ fn set_macos_panel<R: Runtime>(
                     MacOSPanelStatus::Show => {
                         panel.show();
 
-                        panel.set_collection_behavior(
-                            CollectionBehavior::new()
-                                .stationary()
-                                .can_join_all_spaces()
-                                .full_screen_auxiliary()
-                                .into(),
-                        );
+                        panel.set_collection_behavior(pet_collection_behavior(true).into());
                     }
                     MacOSPanelStatus::Hide => {
                         panel.hide();
-
-                        panel.set_collection_behavior(
-                            CollectionBehavior::new()
-                                .stationary()
-                                .move_to_active_space()
-                                .full_screen_auxiliary()
-                                .into(),
-                        );
+                        panel.set_collection_behavior(pet_collection_behavior(false).into());
                     }
                     MacOSPanelStatus::SetAlwaysOnTop(always_on_top) => {
                         if always_on_top {

@@ -2,7 +2,9 @@ use rdev::{Event, EventType, listen};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Runtime, command};
 use tauri_plugin_custom_window::MAIN_WINDOW_LABEL;
 
@@ -94,7 +96,32 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
     HAS_RECEIVED_EVENT.store(false, Ordering::SeqCst);
     tauri_plugin_log::log::info!("[device] Entering rdev input listener");
 
-    let mut last_pointer_update: Option<Instant> = None;
+    let latest_pointer = Arc::new(Mutex::new(None));
+    let (notify_pointer, pointer_updates) = mpsc::sync_channel(1);
+    let pointer_slot = Arc::clone(&latest_pointer);
+    let pointer_app = app_handle.clone();
+    // Keep the last sample of a fast movement so cursor pass-through stays
+    // correct when the pointer stops just inside or outside the pet.
+    thread::spawn(move || {
+        while pointer_updates.recv().is_ok() {
+            let point = pointer_slot.lock().unwrap().take();
+            if let Some((x, y)) = point
+                && TRACK_POINTER.load(Ordering::Relaxed)
+                && !MOUSE_MOVE_ENABLED.load(Ordering::Relaxed)
+            {
+                let _ = pointer_app.emit_to(
+                    MAIN_WINDOW_LABEL,
+                    "device-changed",
+                    DeviceEvent {
+                        kind: DeviceEventKind::MouseMove,
+                        value: json!({ "x": x, "y": y }),
+                    },
+                );
+                thread::sleep(Duration::from_millis(16));
+            }
+        }
+    });
+
     let callback = move |event: Event| {
         if !HAS_RECEIVED_EVENT.swap(true, Ordering::SeqCst) {
             tauri_plugin_log::log::info!("[device] Received first native input event");
@@ -111,13 +138,11 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
             },
             EventType::MouseMove { x, y } => {
                 if !MOUSE_MOVE_ENABLED.load(Ordering::Relaxed) {
-                    if !TRACK_POINTER.load(Ordering::Relaxed)
-                        || last_pointer_update
-                            .is_some_and(|last| last.elapsed() < Duration::from_millis(16))
-                    {
-                        return;
+                    if TRACK_POINTER.load(Ordering::Relaxed) {
+                        *latest_pointer.lock().unwrap() = Some((x, y));
+                        let _ = notify_pointer.try_send(());
                     }
-                    last_pointer_update = Some(Instant::now());
+                    return;
                 }
 
                 DeviceEvent {

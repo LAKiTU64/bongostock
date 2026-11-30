@@ -586,10 +586,11 @@
   function drawKeyboard(ctx, state, kbThemeName, eyeThemeName) {
     const th = KB_THEMES[kbThemeName] || KB_THEMES.classicMilk;
     const eye = EYE_THEMES[eyeThemeName] || EYE_THEMES.neonChartreuse;
-    const tl = screenQuadPoint(-0.012, -0.04);
-    const tr = screenQuadPoint(1.012, -0.04);
-    const bl = screenQuadPoint(-0.016, 1.04);
-    const br = screenQuadPoint(1.016, 1.04);
+    const angled = state.levelKeyboard === false;
+    const tl = screenQuadPoint(-0.012, -0.04, angled);
+    const tr = screenQuadPoint(1.012, -0.04, angled);
+    const bl = screenQuadPoint(-0.016, 1.04, angled);
+    const br = screenQuadPoint(1.016, 1.04, angled);
     const depth = 4.5;
 
     ctx.save();
@@ -617,10 +618,10 @@
       const sv0 = (1.0 - (cap.row + 1) / 5.0) + padV;
       const sv1 = (1.0 - cap.row / 5.0) - padV;
       const dy = glow * 1.9;
-      const kTL = screenQuadPoint(su0, sv0); kTL.y += dy;
-      const kTR = screenQuadPoint(su1, sv0); kTR.y += dy;
-      const kBR = screenQuadPoint(su1, sv1); kBR.y += dy;
-      const kBL = screenQuadPoint(su0, sv1); kBL.y += dy;
+      const kTL = screenQuadPoint(su0, sv0, angled); kTL.y += dy;
+      const kTR = screenQuadPoint(su1, sv0, angled); kTR.y += dy;
+      const kBR = screenQuadPoint(su1, sv1, angled); kBR.y += dy;
+      const kBL = screenQuadPoint(su0, sv1, angled); kBL.y += dy;
 
       roundedQuadPath(ctx, kTL, kTR, kBR, kBL, 1.5);
       ctx.fillStyle = cap.isAccent ? th.accent : th.key;
@@ -644,15 +645,17 @@
       ctx.lineWidth = 0.65;
       ctx.stroke();
 
+      if (state.showKeyLegends === false) continue;
       let cx = (kTL.x + kTR.x + kBR.x + kBL.x) * 0.25;
       let cy = (kTL.y + kTR.y + kBR.y + kBL.y) * 0.25;
       if (cap.isSpace) {
-        const sp = screenQuadPoint(su0 + (su1 - su0) * 0.82, (sv0 + sv1) * 0.5);
+        const sp = screenQuadPoint(su0 + (su1 - su0) * 0.82, (sv0 + sv1) * 0.5, angled);
         cx = sp.x; cy = sp.y + dy;
       }
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(Math.PI);
+      if (state.horizontalFlip) ctx.scale(-1, 1);
       ctx.font = `600 ${cap.legend.length <= 1 ? 5.1 : 4.1}px -apple-system, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -5828,7 +5831,7 @@
       ctx.restore();
     };
 
-    const kbGripDesk = screenQuadPoint(0.24, 0.12);
+    const kbGripDesk = screenQuadPoint(0.24, 0.12, state.levelKeyboard === false);
     carryTransform(kbGripDesk, worldKeyboardGrip, 0.26 + keyboardHandAngle + bodyPendulum, () => {
       drawKeyboard(ctx, state, activeKbTheme, eyeThemeName);
     });
@@ -5983,7 +5986,7 @@
 
     const su = 1 - (chosen.xUnits + chosen.widthUnits * 0.5);
     const sv = 1 - (chosen.row + 0.5) / 5;
-    const pt = screenQuadPoint(su, sv);
+    const pt = screenQuadPoint(su, sv, state.levelKeyboard === false);
     if (pt.x < 188) {
       state.leftPaw = { x: pt.x, y: pt.y };
       state.leftPawActive = true;
@@ -6018,7 +6021,12 @@
     }
   }
 
+  function badgeEnabled(state, label) {
+    return label === 'LMB' || label === 'RMB' ? state.showMouseBadges !== false : state.showKeyBadges !== false;
+  }
+
   function spawnBadge(state, label, x, y) {
+    if (!badgeEnabled(state, label)) return;
     if (!state.floatingBadges) state.floatingBadges = [];
     state.floatingBadges.push({
       label: String(label || ''),
@@ -6149,6 +6157,7 @@
     if (!badges || !badges.length) return;
     ctx.save();
     for (const b of badges) {
+      if (!badgeEnabled(state, b.label)) continue;
       const p = clamp(b.age / b.lifetime, 0, 1);
       const scale = p < 0.16 ? (0.72 + (p / 0.16) * 0.34) : (p < 0.28 ? (1.06 - ((p - 0.16) / 0.12) * 0.06) : 1.0);
       const alpha = p < 0.65 ? 1.0 : Math.max(0, 1.0 - (p - 0.65) / 0.35);
@@ -6156,7 +6165,7 @@
       ctx.globalAlpha = alpha;
       ctx.translate(b.x, b.y);
       ctx.rotate(b.rot);
-      ctx.scale(scale, scale);
+      ctx.scale(state.horizontalFlip ? -scale : scale, scale);
       ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
       const tw = ctx.measureText(b.label).width;
       const w = Math.max(19, tw + 11);
@@ -6329,7 +6338,7 @@
     if ((state._angerCooldown || 0) > 0) {
       state._angerCooldown = Math.max(0, state._angerCooldown - dt);
     }
-    if (wantDrag || (state.dizzyIntensity || 0) >= 0.25) {
+    if (state.allowAnger === false || wantDrag || (state.dizzyIntensity || 0) >= 0.25) {
       state._angerBurstTimer = 0;
       state._fastTypeAccum = 0;
     } else if ((state._angerBurstTimer || 0) > 0) {
@@ -7164,6 +7173,41 @@
     return { seatX, seatY, headCenter, decoAnchors };
   }
 
+  function drawMusicHeadphones(ctx, skin, state, center) {
+    if (!state.musicHeadphones || !center) return;
+    const size = skin.shape.headScale || 1;
+    ctx.save();
+    ctx.translate(center.x, center.y - 3 + Math.sin(state.time * 6) * 1.5);
+    ctx.rotate(state.headTilt || 0);
+    ctx.scale(size, size);
+    ctx.strokeStyle = '#544458';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.ellipse(0, -2, 44, 39, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      const x = side * 43 - 5;
+      roundedRectPath(ctx, x, -10, 10, 24, 4);
+      ctx.fillStyle = '#a47cb8';
+      ctx.fill();
+      ctx.strokeStyle = '#544458';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    const beat = (state.time * 1.3) % 1;
+    ctx.globalAlpha = Math.sin(beat * Math.PI);
+    ctx.translate(center.x + 53 + beat * 12, center.y - 18 - beat * 32);
+    if (state.horizontalFlip) ctx.scale(-1, 1);
+    ctx.font = '600 19px sans-serif';
+    ctx.fillStyle = '#9f6db5';
+    ctx.fillText('♪', 0, 0);
+    ctx.restore();
+  }
+
   function drawScene(ctx, skin, state, options) {
     const opts = options || {};
     const kbTheme = opts.kbTheme || 'classicMilk';
@@ -7179,6 +7223,7 @@
 
     if (skin.renderStyle === 'beagle') {
       const xforms = drawBeagleScene(ctx, skin, state, kbTheme, eyeTheme);
+      drawMusicHeadphones(ctx, skin, state, xforms.headCenter);
       drawSparkles(ctx, state);
       drawFloatingBadges(ctx, state);
       if (typeof opts.editDecorationIndex === 'number' && opts.editDecorationIndex >= 0 &&
@@ -7191,6 +7236,7 @@
 
     if (skin.renderStyle === 'douni') {
       const xforms = drawDouniScene(ctx, skin, state, kbTheme, eyeTheme);
+      drawMusicHeadphones(ctx, skin, state, xforms.headCenter);
       drawSparkles(ctx, state);
       drawFloatingBadges(ctx, state);
       if (typeof opts.editDecorationIndex === 'number' && opts.editDecorationIndex >= 0 &&
@@ -7203,6 +7249,7 @@
 
     if (skin.renderStyle === 'damiao' || skin.renderStyle === 'naimi') {
       const xforms = drawAlfieArtworkScene(ctx, skin, state, skin.renderStyle);
+      drawMusicHeadphones(ctx, skin, state, xforms.headCenter);
       drawSparkles(ctx, state);
       drawFloatingBadges(ctx, state);
       if (typeof opts.editDecorationIndex === 'number' && opts.editDecorationIndex >= 0 &&
@@ -7216,6 +7263,7 @@
     const scruff = clamp(state.scruffDrag || 0, 0, 1);
     if (scruff > 0.005) {
       const xforms = drawNativeScruffDragCat(ctx, state, skin, eyeTheme, scruff, kbTheme);
+      drawMusicHeadphones(ctx, skin, state, xforms.headCenter);
       drawSparkles(ctx, state);
       drawFloatingBadges(ctx, state);
       if (typeof opts.editDecorationIndex === 'number' && opts.editDecorationIndex >= 0 &&
@@ -7389,6 +7437,7 @@
       ctx.restore();
     }
 
+    drawMusicHeadphones(ctx, skin, state, headCenter);
     drawSparkles(ctx, state);
     drawFloatingBadges(ctx, state);
 

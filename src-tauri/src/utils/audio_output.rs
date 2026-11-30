@@ -13,6 +13,24 @@ pub enum OutputKind {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BluetoothAuthorization {
+    NotDetermined,
+    Restricted,
+    Denied,
+    Allowed,
+    Unavailable,
+}
+
+#[tauri::command]
+pub fn get_bluetooth_authorization() -> BluetoothAuthorization {
+    #[cfg(target_os = "macos")]
+    return macos::refresh_bluetooth_authorization();
+    #[cfg(not(target_os = "macos"))]
+    BluetoothAuthorization::Unavailable
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioOutputState {
@@ -39,6 +57,11 @@ pub fn get_audio_output_state() -> AudioOutputState {
     return macos::current();
     #[cfg(not(target_os = "macos"))]
     AudioOutputState::unknown(0)
+}
+
+#[cfg(target_os = "macos")]
+pub fn pet_audio_active() -> bool {
+    macos::audio_active()
 }
 
 pub fn init_audio_output(app: &tauri::AppHandle) {
@@ -80,6 +103,27 @@ mod classification {
         }
     }
 
+    fn speaker_terminal(value: u32) -> bool {
+        [
+            SPEAKER,
+            u32::from_be_bytes(*b"lfes"),
+            u32::from_be_bytes(*b"rspk"),
+        ]
+        .contains(&value)
+    }
+
+    pub fn needs_bluetooth_identity(
+        transport: u32,
+        sources: Option<&[u32]>,
+        terminals: &[u32],
+    ) -> bool {
+        [BLUETOOTH, BLUETOOTH_LE].contains(&transport)
+            && sources.is_none()
+            && !terminals.is_empty()
+            && (terminals.iter().copied().all(speaker_terminal)
+                || terminals.iter().all(|value| *value == 0))
+    }
+
     pub fn classify(
         transport: u32,
         sources: Option<&[u32]>,
@@ -104,14 +148,7 @@ mod classification {
             return OutputKind::Unknown;
         }
         let all_headphones = terminals.iter().all(|v| *v == HEADPHONES);
-        let all_speakers = terminals.iter().all(|v| {
-            [
-                SPEAKER,
-                u32::from_be_bytes(*b"lfes"),
-                u32::from_be_bytes(*b"rspk"),
-            ]
-            .contains(v)
-        });
+        let all_speakers = terminals.iter().copied().all(speaker_terminal);
         if transport == BUILT_IN {
             if let Some(sources) = sources {
                 // Only Apple's built-in selector uses these SDK-defined item
@@ -142,7 +179,7 @@ mod classification {
         } else if transport == BLUETOOTH || transport == BLUETOOTH_LE {
             // Bluetooth HAL streams often have a generic speaker terminal. A
             // connected device alone is insufficient; require matched CoD.
-            if all_speakers || terminals.iter().all(|v| *v == 0) {
+            if needs_bluetooth_identity(transport, sources, terminals) {
                 bluetooth
             } else {
                 OutputKind::Unknown
@@ -179,14 +216,14 @@ mod classification {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{classification::*, AudioOutputState, OutputKind};
+    use super::{AudioOutputState, BluetoothAuthorization, OutputKind, classification::*};
     use std::{
-        ffi::{c_char, c_void, CStr, CString},
+        ffi::{CStr, CString, c_char, c_void},
         mem::size_of,
         ptr,
         sync::{
-            atomic::{AtomicBool, AtomicU64, Ordering},
             Mutex, OnceLock,
+            atomic::{AtomicBool, AtomicU64, Ordering},
         },
         thread::{self, Thread},
         time::{Duration, Instant},
@@ -269,11 +306,14 @@ mod macos {
             encoding: u32,
         ) -> *const c_void;
     }
+    #[link(name = "CoreBluetooth", kind = "framework")]
+    unsafe extern "C" {}
     #[link(name = "IOBluetooth", kind = "framework")]
     unsafe extern "C" {}
     #[link(name = "objc")]
     unsafe extern "C" {
         fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn class_getClassMethod(class: *mut c_void, selector: *mut c_void) -> *mut c_void;
         fn sel_registerName(name: *const c_char) -> *mut c_void;
         fn objc_msgSend();
         fn objc_autoreleasePoolPush() -> *mut c_void;
@@ -513,11 +553,7 @@ mod macos {
                     }
                 }
             });
-            if failed {
-                Err(())
-            } else {
-                Ok(())
-            }
+            if failed { Err(()) } else { Ok(()) }
         }
         fn keep(&mut self, desired: &[Subscription]) -> Result<(), ()> {
             let context = self.context();
@@ -537,11 +573,7 @@ mod macos {
                     failed = true;
                 }
             }
-            if failed {
-                Err(())
-            } else {
-                Ok(())
-            }
+            if failed { Err(()) } else { Ok(()) }
         }
     }
     impl Drop for Listeners {
@@ -642,6 +674,41 @@ mod macos {
         string(value.0)
     }
 
+    fn bluetooth_authorization() -> BluetoothAuthorization {
+        use BluetoothAuthorization::*;
+        // Class property lookup reads the privacy choice without creating a manager.
+        unsafe {
+            let class = objc_getClass(c"CBManager".as_ptr());
+            let selector = sel_registerName(c"authorization".as_ptr());
+            if class.is_null() || class_getClassMethod(class, selector).is_null() {
+                return Unavailable;
+            }
+            let send_integer: unsafe extern "C" fn(*mut c_void, *mut c_void) -> isize =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            match send_integer(class, selector) {
+                0 => NotDetermined,
+                1 => Restricted,
+                2 => Denied,
+                3 => Allowed,
+                _ => Unavailable,
+            }
+        }
+    }
+
+    pub fn refresh_bluetooth_authorization() -> BluetoothAuthorization {
+        let state = bluetooth_authorization();
+        if matches!(
+            state,
+            BluetoothAuthorization::Allowed
+                | BluetoothAuthorization::Denied
+                | BluetoothAuthorization::Restricted
+        ) && let Some(shared) = SHARED.get()
+        {
+            shared.signal(false);
+        }
+        state
+    }
+
     fn bluetooth_type(uid: &str) -> OutputKind {
         let Some(expected) = bluetooth_address(uid) else {
             return OutputKind::Unknown;
@@ -707,6 +774,17 @@ mod macos {
             objc_autoreleasePoolPop(pool);
             result
         }
+    }
+
+    pub fn audio_active() -> bool {
+        let devices = values(1, address(u32::from_be_bytes(*b"dev#"), GLOBAL))
+            .or_else(|_| scalar(1, address(DEFAULT_OUTPUT, GLOBAL)).map(|device| vec![device]))
+            .unwrap_or_default();
+        devices.into_iter().any(|device| {
+            device != 0
+                && scalar(device, address(RUNNING_SOMEWHERE, GLOBAL)).is_ok_and(|value| value != 0)
+                && values(device, address(STREAMS, OUTPUT)).is_ok_and(|streams| !streams.is_empty())
+        })
     }
 
     fn topology(listeners: &mut Listeners) -> Result<(u32, Vec<u32>), ()> {
@@ -785,7 +863,11 @@ mod macos {
             .iter()
             .map(|stream| scalar(*stream, address(TERMINAL, GLOBAL)))
             .collect::<Result<Vec<_>, _>>()?;
-        let bluetooth = if [BLUETOOTH, BLUETOOTH_LE].contains(&transport) {
+        let bluetooth = if needs_bluetooth_identity(transport, sources.as_deref(), &terminals)
+            && !matches!(
+                bluetooth_authorization(),
+                BluetoothAuthorization::Denied | BluetoothAuthorization::Restricted
+            ) {
             bluetooth_type(&uid)
         } else {
             OutputKind::Unknown
@@ -1060,6 +1142,19 @@ mod tests {
             ),
             OutputKind::Unknown
         );
+    }
+    #[test]
+    fn only_ambiguous_bluetooth_terminals_require_device_identity() {
+        assert!(needs_bluetooth_identity(BLUETOOTH, None, &[SPEAKER]));
+        assert!(needs_bluetooth_identity(BLUETOOTH_LE, None, &[0]));
+        assert!(!needs_bluetooth_identity(BLUETOOTH, None, &[HEADPHONES]));
+        assert!(!needs_bluetooth_identity(
+            BLUETOOTH,
+            None,
+            &[HEADPHONES, SPEAKER]
+        ));
+        assert!(!needs_bluetooth_identity(BLUETOOTH, Some(&[1]), &[SPEAKER]));
+        assert!(!needs_bluetooth_identity(BUILT_IN, None, &[SPEAKER]));
     }
     #[test]
     fn bluetooth_uid_mapping_is_exact_not_a_name_heuristic() {

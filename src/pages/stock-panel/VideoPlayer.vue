@@ -492,7 +492,7 @@ defineExpose({ stop })
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  color: #443d3e;
+  color: var(--panel-ink);
 }
 .player-heading {
   position: absolute;
@@ -536,7 +536,7 @@ button {
   font: inherit;
 }
 button:hover {
-  background: rgb(68 61 62 / 9%);
+  background: rgb(var(--panel-tint-rgb) / 9%);
 }
 button:disabled {
   cursor: default;
@@ -545,7 +545,7 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #817576;
+  outline: 2px solid var(--panel-muted);
   outline-offset: -1px;
 }
 svg {
@@ -601,7 +601,7 @@ video::-webkit-media-controls {
   text-align: center;
 }
 .player-status button {
-  background: rgb(68 61 62 / 8%);
+  background: rgb(var(--panel-tint-rgb) / 8%);
 }
 .parts-list {
   position: absolute;
@@ -670,7 +670,7 @@ input[type='range'] {
   height: 18px;
   flex: 1;
   margin: 0 3px;
-  accent-color: #443d3e;
+  accent-color: var(--panel-ink);
   cursor: pointer;
 }
 .time {

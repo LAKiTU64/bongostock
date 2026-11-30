@@ -97,6 +97,8 @@ const securityOptions = computed(() => (activeGroup.value?.codes ?? []).map((cod
   const quote = quoteByCode.value.get(code.toUpperCase())
   return { code, name: quote?.name && quote.name !== '---' ? quote.name : code }
 }))
+const groupChoices = computed(() => watchlistStore.groups.map(group => [group.id, group.name] as const))
+const securityChoices = computed(() => securityOptions.value.map(item => [item.code, item.name] as const))
 const selectedSecurity = computed(() => securityOptions.value.find(item => item.code === securityCode.value))
 const visibleItems = computed(() => [...(result.value?.items ?? []), ...(result.value?.outOfRangeItems ?? [])])
 const outOfRangeIds = computed(() => new Set(result.value?.outOfRangeItems.map(item => item.id) ?? []))
@@ -127,8 +129,8 @@ function setScope(scope: NewsScope) {
   emit('activity')
 }
 
-function handleGroupChange(event: Event) {
-  emit('groupChange', (event.target as HTMLSelectElement).value)
+function handleGroupChange(id: string) {
+  emit('groupChange', id)
   emit('activity')
 }
 
@@ -383,35 +385,21 @@ function handleListPointerEnd(event: PointerEvent) {
         v-else-if="newsStore.scope === 'security' && showSecurityContext"
         class="context-popover security-context"
       >
-        <select
+        <NewsFilterSelect
           class="group-select"
-          :title="t('panelText.news.groups')"
-          :value="activeGroup?.id"
-          @change="handleGroupChange"
-          @click.stop
-        >
-          <option
-            v-for="group in watchlistStore.groups"
-            :key="group.id"
-            :value="group.id"
-          >
-            {{ group.name }}
-          </option>
-        </select>
-        <select
+          :label="t('panelText.news.groups')"
+          :model-value="activeGroup?.id ?? ''"
+          :options="groupChoices"
+          @update:model-value="handleGroupChange"
+        />
+        <NewsFilterSelect
           v-model="securityCode"
+          align-end
           class="security-select"
-          :title="t('panelText.news.watchlist')"
-          @click.stop
-        >
-          <option
-            v-for="item in securityOptions"
-            :key="item.code"
-            :value="item.code"
-          >
-            {{ item.name }}
-          </option>
-        </select>
+          :label="t('panelText.news.watchlist')"
+          :options="securityChoices"
+          @update:model-value="emit('activity')"
+        />
       </div>
 
       <div
@@ -506,7 +494,7 @@ function handleListPointerEnd(event: PointerEvent) {
   flex: none;
   align-items: center;
   gap: var(--tab-gap);
-  border-bottom: 1px solid rgb(68 61 62 / 9%);
+  border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
 }
 .filter-row:not(.detail-toolbar) {
   display: grid;
@@ -537,14 +525,14 @@ function handleListPointerEnd(event: PointerEvent) {
   padding: 3px 5px;
   border: 0;
   border-radius: 7px;
-  background: rgb(68 61 62 / 8%);
-  color: #655b5c;
+  background: rgb(var(--panel-tint-rgb) / 8%);
+  color: var(--panel-secondary);
   cursor: pointer;
   font: inherit;
 }
 .scope-tabs button.active {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font-weight: 650;
 }
 .scope-tabs button {
@@ -553,7 +541,7 @@ function handleListPointerEnd(event: PointerEvent) {
   flex: none;
   padding: 4px 7px;
   background: transparent;
-  color: #817576;
+  color: var(--panel-muted);
   font-size: 10px;
   line-height: 1.1;
 }
@@ -565,28 +553,11 @@ function handleListPointerEnd(event: PointerEvent) {
   align-items: center;
   gap: 1px;
   padding: 4px 7px;
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font-size: 10px;
   font-weight: 650;
   line-height: 1.1;
-}
-.security-context select {
-  box-sizing: border-box;
-  min-width: 0;
-  height: 19px;
-  padding: 0 2px;
-  border: 1px solid rgb(68 61 62 / 12%);
-  border-radius: 7px;
-  outline: none;
-  background: rgb(255 255 255 / 65%);
-  color: #655b5c;
-  font: inherit;
-  font-size: 8.5px;
-}
-.security-context select {
-  padding: 0 2px;
-  font-size: 8px;
 }
 .filter-row .search-button {
   position: relative;
@@ -599,8 +570,8 @@ function handleListPointerEnd(event: PointerEvent) {
   padding: 0;
   border: 0;
   border-radius: 7px;
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font: inherit;
   font-size: 9px;
 }
@@ -619,7 +590,7 @@ function handleListPointerEnd(event: PointerEvent) {
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: #f4b7ae;
+  background: var(--panel-indicator);
   content: '';
 }
 .filter-row .search-button:disabled {
@@ -638,10 +609,10 @@ function handleListPointerEnd(event: PointerEvent) {
   box-sizing: border-box;
   min-width: 0;
   padding: 4px;
-  border: 1px solid rgb(68 61 62 / 12%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 12%));
   border-radius: 8px;
-  background: rgb(255 250 243 / 98%);
-  box-shadow: 0 3px 10px rgb(68 61 62 / 14%);
+  background: rgb(var(--panel-base-rgb) / 98%);
+  box-shadow: 0 3px 10px rgb(var(--panel-tint-rgb) / 14%);
 }
 .custom-query-popover input {
   min-width: 0;
@@ -649,11 +620,11 @@ function handleListPointerEnd(event: PointerEvent) {
   flex: 1;
   box-sizing: border-box;
   padding: 2px 5px;
-  border: 1px solid rgb(68 61 62 / 12%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 12%));
   border-radius: 7px;
   outline: none;
-  background: rgb(255 255 255 / 65%);
-  color: #443d3e;
+  background: rgb(var(--panel-card-rgb) / 65%);
+  color: var(--panel-ink);
   font: inherit;
 }
 .custom-query-popover button {
@@ -663,8 +634,8 @@ function handleListPointerEnd(event: PointerEvent) {
   padding: 0 5px;
 }
 .custom-query-popover .apply-button {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
 }
 .news-stats {
   display: flex;
@@ -672,7 +643,7 @@ function handleListPointerEnd(event: PointerEvent) {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  color: #938788;
+  color: var(--panel-quiet);
   font-size: 8px;
 }
 .result-summary {
@@ -694,12 +665,12 @@ function handleListPointerEnd(event: PointerEvent) {
 }
 .news-item {
   padding: 3px 4px;
-  border-bottom: 1px solid rgb(68 61 62 / 8%);
-  background: rgb(255 255 255 / 30%);
+  border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 8%));
+  background: rgb(var(--panel-card-rgb) / 30%);
 }
 .news-item.expired {
-  border-left: 2px solid rgb(201 119 75 / 55%);
-  background: rgb(255 244 232 / 42%);
+  border-left: 2px solid rgb(var(--panel-caution-rgb) / 55%);
+  background: rgb(var(--panel-read-rgb) / 42%);
 }
 .news-item:first-child {
   border-radius: 6px 6px 0 0;
@@ -715,7 +686,7 @@ function handleListPointerEnd(event: PointerEvent) {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #443d3e;
+  color: var(--panel-ink);
   cursor: pointer;
   font: inherit;
   text-align: left;
@@ -729,12 +700,12 @@ function handleListPointerEnd(event: PointerEvent) {
   white-space: nowrap;
 }
 .news-title span {
-  color: #938788;
+  color: var(--panel-quiet);
   font-size: 7.5px;
   line-height: 1.2;
 }
 .news-title em {
-  color: #c9774b;
+  color: var(--panel-caution);
   font-style: normal;
   font-weight: 600;
 }
@@ -747,7 +718,7 @@ function handleListPointerEnd(event: PointerEvent) {
   padding: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  background: rgb(255 255 255 / 24%);
+  background: rgb(var(--panel-card-rgb) / 24%);
   scrollbar-width: none;
   touch-action: pan-y;
 }
@@ -756,7 +727,7 @@ function handleListPointerEnd(event: PointerEvent) {
 }
 .detail-toolbar {
   justify-content: space-between;
-  color: #938788;
+  color: var(--panel-quiet);
   font-size: 7.5px;
 }
 .detail-toolbar span {
@@ -777,14 +748,14 @@ function handleListPointerEnd(event: PointerEvent) {
 }
 .news-detail h2 {
   margin: 6px 5px 3px;
-  color: #443d3e;
+  color: var(--panel-ink);
   font-size: 11px;
   font-weight: 650;
   line-height: 1.4;
 }
 .detail-content {
   margin: 2px 5px 6px;
-  color: #655b5c;
+  color: var(--panel-secondary);
   font-size: 9.5px;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -797,8 +768,8 @@ function handleListPointerEnd(event: PointerEvent) {
   padding: 3px 4px 5px;
 }
 .detail-actions button {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font-size: 8.5px;
 }
 .news-status {
@@ -808,10 +779,10 @@ function handleListPointerEnd(event: PointerEvent) {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  color: #817576;
+  color: var(--panel-muted);
   text-align: center;
 }
 .news-status.error {
-  color: #c94e47;
+  color: var(--panel-error);
 }
 </style>

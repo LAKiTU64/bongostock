@@ -14,6 +14,8 @@
     "windows": [
       {
         "label": "main",
+        "devtools": false,
+        "backgroundThrottling": "disabled",
         "title": "BongoStock",
         "url": "index.html/#/",
         "shadow": false,
@@ -26,6 +28,7 @@
       },
       {
         "label": "preference",
+        "devtools": false,
         "url": "index.html/#/preference",
         "create": false,
         "visible": false,
@@ -37,6 +40,7 @@
       },
       {
         "label": "stock-panel",
+        "devtools": false,
         "backgroundThrottling": "disabled",
         "title": "BongoStock 行情",
         "url": "index.html/#/stock-panel",
@@ -56,7 +60,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' https://smartbox.gtimg.cn https://searchapi.eastmoney.com; connect-src 'self' asset: ipc: http://asset.localhost https://*.gtimg.cn https://*.eastmoney.com https://*.sina.cn; img-src 'self' asset: http://asset.localhost data: http://127.0.0.1:* https:; media-src 'self' asset: http://asset.localhost http://127.0.0.1:* https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:;",
+      "csp": "default-src 'self'; script-src 'self' tauri://localhost http://tauri.localhost 'unsafe-eval' https://smartbox.gtimg.cn https://searchapi.eastmoney.com; connect-src 'self' asset: ipc: http://asset.localhost https://*.gtimg.cn https://*.eastmoney.com https://*.sina.cn; img-src 'self' tauri://localhost http://tauri.localhost asset: http://asset.localhost data: http://127.0.0.1:* https:; media-src 'self' asset: http://asset.localhost http://127.0.0.1:* https:; style-src 'self' tauri://localhost http://tauri.localhost 'unsafe-inline'; font-src 'self' data:;",
       "dangerousDisableAssetCspModification": false,
       "assetProtocol": {
         "enable": true,
@@ -80,7 +84,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["assets/tray.png"]
+    "resources": {
+      "assets/tray.png": "assets/tray.png",
+      "../mcp/server.mjs": "mcp/server.mjs",
+      "../src/kurocat/format.mjs": "mcp/format.mjs",
+      "../public/vendor/kurocat/spec.js": "mcp/spec.js"
+    }
   },
   "plugins": {
     "fs": {

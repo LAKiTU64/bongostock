@@ -1,29 +1,38 @@
 <script setup lang="ts">
 import { error as logError } from '@tauri-apps/plugin-log'
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { KeyboardSkinEntry } from '@/kurocat/catalog'
 import type { KurocatRuntime, KurocatSkin, KurocatState, KurocatZone } from '@/kurocat/runtime'
-import type { PetFrameRate } from '@/stores/cat'
+import type { PetEffects, PetFrameRate } from '@/stores/cat'
+import type { CounterColors } from '@/utils/widgetColors'
 import type { Point, Rect } from '@/utils/windowGeometry'
 
 import { kurocatKeyCode } from '@/kurocat/input'
 import { loadKurocat } from '@/kurocat/runtime'
+import { resolveCounterColors } from '@/utils/widgetColors'
 
 const props = defineProps<{
   countLabel: string
+  counterColors?: CounterColors
   frameRate: PetFrameRate
   skin: KurocatSkin
   keyboard: KeyboardSkinEntry
   keyboardMarquee: boolean
+  effects?: PetEffects
+  musicHeadphones?: boolean
+  chime?: string
   visible: boolean
   pixelRatio: number
 }>()
 const emit = defineEmits<{ togglePanel: [] }>()
 const { t } = useI18n()
+const counterStyle = computed(() => resolveCounterColors(props.counterColors, props.keyboard.colors.base))
 
 const canvas = ref<HTMLCanvasElement>()
+const counter = ref<HTMLButtonElement>()
+let hitProbe: CanvasRenderingContext2D | null = null
 const dragging = ref(false)
 const sleepAfterMs = 24_000
 const mouseMoveThreshold = 4
@@ -84,9 +93,9 @@ function drawFrame(frameTime: number) {
   }
   const elapsed = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.22) : 0
   lastFrameAt = now
-  const sleeping = idleTime >= sleepAfterMs
+  const sleeping = idleTime >= sleepAfterMs && !props.musicHeadphones
   const typing = now < leftPawUntil || now < rightPawUntil
-  const petting = !isDragging && now < petUntil
+  const petting = props.effects?.petting !== false && !isDragging && now < petUntil
   const mouseMoving = now - lastMouseMotionAt < pointerMoveWindowMs
   const holdingMouse = !isDragging && !petting && now - lastMouseMotionAt < 750
   const blend = 1 - Math.exp(-9 * elapsed)
@@ -109,6 +118,13 @@ function drawFrame(frameTime: number) {
   state.mouseOffsetX += ((mouseMoving && !isDragging && !petting ? mouseTargetX : 0) - state.mouseOffsetX) * mouseBlend
   state.mouseOffsetY += ((mouseMoving && !isDragging && !petting ? mouseTargetY : 0) - state.mouseOffsetY) * mouseBlend
   state.marqueeEnabled = props.keyboardMarquee
+  state.horizontalFlip = props.effects?.horizontalFlip === true
+  state.levelKeyboard = props.effects?.levelKeyboard !== false
+  state.showKeyLegends = props.effects?.keyLegends !== false
+  state.showKeyBadges = props.effects?.keyBadges !== false
+  state.showMouseBadges = props.effects?.mouseBadges !== false
+  state.allowAnger = props.effects?.anger !== false
+  state.musicHeadphones = props.musicHeadphones === true && !sleeping && !isDragging
   const blink = state.time % 4.4
   state.blinkProgress = state.time > 4.4 && !sleeping && blink < 0.25
     ? 1 - Math.abs(blink / 0.125 - 1)
@@ -130,18 +146,22 @@ function drawFrame(frameTime: number) {
     else delete state.keyGlow[key]
   }
 
-  runtime.renderer.stepPhysicsExtras(state, props.skin, isDragging ? 'drag' : typing ? 'typing' : 'idle', Math.min(elapsed, 0.045))
+  runtime.renderer.stepPhysicsExtras(state, props.skin, isDragging && props.effects?.dragAnimation !== false ? 'drag' : typing ? 'typing' : 'idle', Math.min(elapsed, 0.045))
   context.save()
+  const { width, height } = context.canvas
+  if (state.horizontalFlip) {
+    context.translate(width, 0)
+    context.scale(-1, 1)
+  }
   const lift = Math.min(1, state.scruffDrag)
   if (lift > 0.005) {
     // Leave room for the keyboard to swing without resizing the native window.
-    const { width, height } = context.canvas
     const padding = lift * 0.085
     context.clearRect(0, 0, width, height)
     context.translate(width * padding, height * padding)
     context.scale(1 - 2 * padding, 1 - 2 * padding)
   }
-  runtime.renderer.drawScene(context, props.skin, state, { kbTheme: props.keyboard.id })
+  runtime.renderer.drawScene(context, props.skin, state, { kbTheme: props.keyboard.id, whiteOutline: props.effects?.whiteOutline })
   context.restore()
 
   scheduleFrame()
@@ -159,18 +179,42 @@ function resize() {
   scheduleFrame()
 }
 
-function zoneAt(clientX: number, clientY: number): KurocatZone {
-  if (!canvas.value || !runtime || !state || dragging.value) return 'none'
-  const bounds = canvas.value.getBoundingClientRect()
-  if (!bounds.width || !bounds.height) return 'none'
-  const x = (clientX - bounds.left) * 360 / bounds.width
-  const y = (clientY - bounds.top) * 320 / bounds.height
-  const zone = runtime.renderer.hitTestCat({ x, y }, props.skin, state)
-  if (zone === 'none' && y < 120 && runtime.renderer.hitTestCat({ x, y: y + 20 }, props.skin, state) === 'head') return 'head'
-  return zone
+function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
+  const element = canvas.value
+  if (!element || !runtime || !state || dragging.value) return 'none'
+  if (counter.value?.contains(document.elementFromPoint(clientX, clientY))) return 'counter'
+
+  const bounds = element.getBoundingClientRect()
+  if (!bounds.width || !bounds.height || clientX < bounds.left || clientX >= bounds.right
+    || clientY < bounds.top || clientY >= bounds.bottom) {
+    return 'none'
+  }
+
+  const horizontal = (clientX - bounds.left) / bounds.width
+  const vertical = (clientY - bounds.top) / bounds.height
+  const canvasX = horizontal * 360
+  const x = props.effects?.horizontalFlip ? 360 - canvasX : canvasX
+  const y = vertical * 320
+  let zone = runtime.renderer.hitTestCat({ x, y }, props.skin, state)
+  if (zone === 'none' && y < 120 && runtime.renderer.hitTestCat({ x, y: y + 20 }, props.skin, state) === 'head') zone = 'head'
+  if (zone === 'none' || !hitProbe) return zone
+
+  // Probe just the pointer pixel without putting the animated canvas into readback mode.
+  const sampleX = Math.floor(horizontal * element.width)
+  const sampleY = Math.floor(vertical * element.height)
+  hitProbe.clearRect(0, 0, 1, 1)
+  hitProbe.drawImage(element, sampleX, sampleY, 1, 1, 0, 0, 1, 1)
+  try {
+    return hitProbe.getImageData(0, 0, 1, 1).data[3]! >= 32 ? zone : 'none'
+  } catch {
+    // A canvas containing a protected texture cannot be read. Keep geometry-based targeting usable.
+    hitProbe.canvas.width = 1
+    return zone
+  }
 }
 
 function pet(zone: 'head' | 'body', duration: number) {
+  if (props.effects?.petting === false) return
   const now = performance.now()
   petZone = zone
   petUntil = Math.max(petUntil, now + duration)
@@ -192,10 +236,11 @@ function movePointer(point: Point, window: Rect) {
   mouseMotionAnchor = movingMouse || dragging.value ? point : anchor
   if (movingMouse) lastMouseMotionAt = now
 
-  yaw = Math.tanh((point.x - window.x - window.width * 0.5) / Math.max(220, window.width))
+  const horizontal = props.effects?.horizontalFlip ? -1 : 1
+  yaw = horizontal * Math.tanh((point.x - window.x - window.width * 0.5) / Math.max(220, window.width))
   pitch = Math.tanh((point.y - window.y - window.height * 0.42) / Math.max(180, window.height)) * 0.85
   if (gap < pointerMoveWindowMs) {
-    const dx = point.x - previous.x
+    const dx = horizontal * (point.x - previous.x)
     const dy = point.y - previous.y
     if (movingMouse) {
       const elapsed = Math.max(8, gap) / 1000
@@ -255,7 +300,7 @@ function endDrag() {
   scheduleFrame()
 }
 
-defineExpose({ movePointer, press, startDrag, endDrag, zoneAt, pet })
+defineExpose({ movePointer, press, startDrag, endDrag, targetAt, pet })
 
 function onVisibilityChange() {
   scheduleFrame()
@@ -286,6 +331,9 @@ onMounted(async () => {
     if (disposed) return
     context = element.getContext('2d')
     if (!context) throw new Error('Canvas 2D is unavailable')
+    const probe = document.createElement('canvas')
+    probe.width = probe.height = 1
+    hitProbe = probe.getContext('2d', { willReadFrequently: true })
     runtime = loaded
     state = runtime.renderer.createDefaultState()
     prepareAppearance()
@@ -308,16 +356,26 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <output
+    v-if="chime"
+    class="hourly-chime"
+  >{{ chime }}</output>
   <canvas
     ref="canvas"
     aria-hidden="true"
     class="kurocat-scene"
   />
   <button
+    ref="counter"
     :aria-label="t('pet.counter', { count: countLabel })"
-    class="keyboard-counter"
-    :class="{ 'is-dragging': dragging }"
+    class="pet-counter"
+    :class="{
+      'is-dragging': dragging,
+      'is-flipped': effects?.horizontalFlip,
+      'is-tilted': effects?.levelKeyboard === false,
+    }"
     :disabled="dragging"
+    :style="{ backgroundColor: counterStyle.background, color: counterStyle.foreground }"
     type="button"
     @click.stop="emit('togglePanel')"
     @pointerdown.stop
@@ -336,32 +394,73 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-.keyboard-counter {
+.pet-counter {
+  --counter-rotation: 0deg;
+
+  /* Match the painted right edge of the keyboard, including the rounded rim. */
   position: absolute;
-  bottom: 2.3%;
-  left: 55%;
+  top: 91.1%;
+  right: 19.4%;
   display: grid;
   box-sizing: border-box;
-  min-width: calc(25px * var(--pet-scale, 1));
-  height: calc(12.5px * var(--pet-scale, 1));
-  padding: 0 calc(5px * var(--pet-scale, 1));
-  place-items: center;
-  transform: translateX(-50%);
-  border: max(0.5px, calc(0.8px * var(--pet-scale, 1))) solid #6e6254;
-  border-radius: 999px;
-  background: #f5eddf;
-  box-shadow: 0 1px 1px rgb(55 44 36 / 18%);
-  color: #40362e;
-  font-size: calc(var(--counter-font-size, 13px) * 0.76);
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  line-height: 1;
+  min-width: calc(22px * var(--pet-scale, 1));
+  padding: calc(1.7px * var(--pet-scale, 1)) calc(4.2px * var(--pet-scale, 1));
+  transform: translateY(-1px) rotate(var(--counter-rotation));
+  transform-origin: top right;
+  border: 0;
+  border-radius: 0 0 calc(3px * var(--pet-scale, 1)) calc(3px * var(--pet-scale, 1));
+  font-family: 'SFMono-Regular', Menlo, Monaco, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
+  font-size: calc(var(--counter-font-size, 13px) * 0.67);
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
   white-space: nowrap;
   cursor: pointer;
   transition: opacity 100ms ease 160ms;
 }
 
-.keyboard-counter.is-dragging {
+.pet-counter.is-flipped {
+  right: 27.6%;
+}
+
+.pet-counter.is-tilted {
+  --counter-rotation: 3.15deg;
+
+  top: 92.5%;
+  right: 19.6%;
+}
+
+.pet-counter.is-flipped.is-tilted {
+  --counter-rotation: -3.15deg;
+
+  top: 89.8%;
+  right: 27.6%;
+}
+
+.pet-counter:active {
+  filter: brightness(0.95);
+}
+
+.pet-counter:focus-visible {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.hourly-chime {
+  position: absolute;
+  z-index: 1;
+  top: 4%;
+  left: 7%;
+  padding: calc(3px * var(--pet-scale, 1)) calc(8px * var(--pet-scale, 1));
+  border: 1px solid #9d8a76;
+  border-radius: 999px;
+  background: #fff8ec;
+  color: #44362c;
+  font-size: var(--counter-font-size, 13px);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.pet-counter.is-dragging {
   opacity: 0;
   pointer-events: none;
   transition-delay: 0ms;

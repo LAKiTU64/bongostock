@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { invoke } from '@tauri-apps/api/core'
 import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart'
-import { Switch } from 'antdv-next'
+import { message, Switch } from 'antdv-next'
 import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import ProList from '@/components/pro-list/index.vue'
@@ -20,6 +21,31 @@ const shortcutLink = useTemplateRef('shortcutLink')
 const initialFocus = useTemplateRef('initialFocus')
 const startupError = ref('')
 const changingStartup = ref(false)
+const manualAdmin = ref(false)
+const changingAdmin = ref(false)
+const adminReady = ref(false)
+
+async function changeManualAdmin(enabled: boolean) {
+  if (changingAdmin.value) return
+  changingAdmin.value = true
+  try {
+    if (enabled && await isEnabled()) await enable()
+    manualAdmin.value = await invoke<boolean>('manual_admin_launch', { enabled })
+  } catch {
+    message.error(text('adminSaveFailed'))
+  } finally {
+    changingAdmin.value = false
+  }
+}
+
+async function loadManualAdmin() {
+  try {
+    manualAdmin.value = await invoke<boolean>('manual_admin_launch')
+    adminReady.value = true
+  } catch {
+    message.error(text('adminSaveFailed'))
+  }
+}
 
 async function changeAutostart(value: boolean) {
   if (changingStartup.value) return
@@ -35,7 +61,10 @@ async function changeAutostart(value: boolean) {
   }
 }
 
-onMounted(() => changeAutostart(generalStore.app.autostart))
+onMounted(() => {
+  void changeAutostart(generalStore.app.autostart)
+  if (isWindows) void loadManualAdmin()
+})
 
 watch(shortcutsOpen, async (open) => {
   await nextTick()
@@ -93,6 +122,18 @@ watch(shortcutsOpen, async (open) => {
         <Switch
           v-model:checked="generalStore.app.trayVisible"
           aria-labelledby="tray-label"
+        />
+      </div>
+      <div
+        v-if="isWindows"
+        class="settings-row"
+      >
+        <span id="manual-admin-label">{{ text('manualAdmin') }}</span>
+        <Switch
+          aria-labelledby="manual-admin-label"
+          :checked="manualAdmin"
+          :disabled="!adminReady || changingAdmin"
+          @update:checked="changeManualAdmin"
         />
       </div>
       <Language />

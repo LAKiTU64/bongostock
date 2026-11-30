@@ -3,8 +3,11 @@ import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 
+import type { PanelAppearanceSettings } from '@/utils/panelColors'
+
 import { LISTEN_KEY } from '@/constants'
 import { DEFAULT_WATCHLIST } from '@/market/defaults'
+import { normalizePanelAppearance } from '@/utils/panelColors'
 
 export interface WatchlistGroup {
   id: string
@@ -12,7 +15,7 @@ export interface WatchlistGroup {
   codes: string[]
 }
 
-export interface StockPanelSettings {
+export interface StockPanelSettings extends PanelAppearanceSettings {
   fadeDelaySeconds: number
   dimmedOpacity: number
   hiddenRetentionMinutes: number
@@ -51,8 +54,9 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
-function sanitizePanelSettings(values: Partial<StockPanelSettings>) {
+function sanitizePanelSettings(values: Partial<StockPanelSettings> & { accentColor?: unknown }): StockPanelSettings {
   return {
+    ...normalizePanelAppearance(values),
     fadeDelaySeconds: clamp(
       Number.isFinite(values.fadeDelaySeconds) ? Number(values.fadeDelaySeconds) : 2,
       MIN_FADE_DELAY_SECONDS,
@@ -122,6 +126,8 @@ export const useWatchlistStore = defineStore('watchlist', () => {
   const codes = ref<string[]>([...DEFAULT_WATCHLIST])
   const groups = ref<WatchlistGroup[]>([])
   const panel = reactive<StockPanelSettings>({
+    theme: 'cream',
+    customPalette: null,
     fadeDelaySeconds: 2,
     dimmedOpacity: 28,
     hiddenRetentionMinutes: DEFAULT_HIDDEN_RETENTION_MINUTES,
@@ -152,6 +158,7 @@ export const useWatchlistStore = defineStore('watchlist', () => {
 
   function init() {
     Object.assign(panel, sanitizePanelSettings(panel))
+    if ('accentColor' in panel) Object.assign(panel, { accentColor: null })
     const hydratedGroups = sanitizeGroups(groups.value)
 
     if (hydratedGroups.length > 0) {

@@ -1,25 +1,29 @@
 <script setup lang="ts">
-import { emit } from '@tauri-apps/api/event'
+import { invoke } from '@tauri-apps/api/core'
+import { appDataDir, join, resourceDir } from '@tauri-apps/api/path'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open } from '@tauri-apps/plugin-dialog'
 import { error as logError } from '@tauri-apps/plugin-log'
 import { InputNumber, message, Modal, Switch } from 'antdv-next'
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { SkinEntryOfEitherKind, SkinKind } from '@/kurocat/catalog'
-import type { PetFrameRate } from '@/stores/cat'
+import type { PetEffects, PetFrameRate } from '@/stores/cat'
 
 import KurocatSkinPreview from '@/components/KurocatSkinPreview.vue'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
-import { LISTEN_KEY } from '@/constants'
 import { DEFAULT_CAT_ID, DEFAULT_KEYBOARD_ID } from '@/kurocat/catalog'
 import SettingsSelect from '@/pages/preference/components/SettingsSelect.vue'
-import { deleteSkin, importSkinFile } from '@/skins/skinService'
+import { deleteSkin } from '@/skins/skinService'
 import { useCatStore } from '@/stores/cat'
 import { useSkinStore } from '@/stores/skin'
+import { isMac } from '@/utils/platform'
 
 import ThemeMode from '../general/components/theme-mode/index.vue'
+import CounterAppearance from './CounterAppearance.vue'
+import KurocatWorkshop from './KurocatWorkshop.vue'
 import messages from './messages'
 import PanelAppearance from './PanelAppearance.vue'
 import PercentRange from './PercentRange.vue'
@@ -29,6 +33,13 @@ const { t: generalText } = useI18n({ useScope: 'global' })
 const catStore = useCatStore()
 const skinStore = useSkinStore()
 const importing = ref<SkinKind>()
+const workshopOpen = ref(false)
+const tabs = ['skins', 'look', 'interaction', 'pet', 'panel'] as const
+type AppearanceTab = (typeof tabs)[number]
+const activeTab = ref<AppearanceTab>('skins')
+const tabList = useTemplateRef('tabList')
+const petAppearanceEffects = ['whiteOutline', 'horizontalFlip'] satisfies (keyof PetEffects)[]
+const interactionEffects = ['dragAnimation', 'anger', 'keyBadges', 'mouseBadges', 'petting'] satisfies (keyof PetEffects)[]
 const libraries = computed(() => [
   { kind: 'cat' as const, items: skinStore.cats, selected: skinStore.resolveCat(catStore.catSkinId)?.id },
   { kind: 'keyboard' as const, items: skinStore.keyboards, selected: skinStore.resolveKeyboard(catStore.keyboardSkinId)?.id },
@@ -49,6 +60,36 @@ const builtinLabels: Record<string, string> = {
   'kurokb:retro-cream': 'retroCream',
 }
 
+function selectTab(tab: AppearanceTab) {
+  if (activeTab.value === tab) return
+  activeTab.value = tab
+  tabList.value?.closest('.preferences-pane')?.scrollTo({ top: 0 })
+}
+
+function handleTabKey(event: KeyboardEvent, tab: AppearanceTab) {
+  const index = tabs.indexOf(tab)
+  let next: AppearanceTab
+  switch (event.key) {
+    case 'ArrowLeft':
+      next = tabs[(index + tabs.length - 1) % tabs.length]
+      break
+    case 'ArrowRight':
+      next = tabs[(index + 1) % tabs.length]
+      break
+    case 'Home':
+      next = tabs[0]
+      break
+    case 'End':
+      next = tabs[tabs.length - 1]
+      break
+    default:
+      return
+  }
+  event.preventDefault()
+  selectTab(next)
+  tabList.value?.querySelector<HTMLButtonElement>(`#style-tab-${next}`)?.focus()
+}
+
 function label(key: string) {
   return generalText(`pages.preference.cat.labels.${key}`)
 }
@@ -56,12 +97,6 @@ function label(key: string) {
 function name(item: SkinEntryOfEitherKind) {
   const key = builtinLabels[item.id]
   return key ? t(key) : item.name
-}
-
-async function selectSkin(kind: SkinKind, id: string, libraryChanged = false) {
-  if (kind === 'cat') catStore.catSkinId = id
-  else catStore.keyboardSkinId = id
-  await emit(LISTEN_KEY.SKIN_CHANGED, { kind, id, libraryChanged })
 }
 
 async function handleImport(kind: SkinKind) {
@@ -73,15 +108,25 @@ async function handleImport(kind: SkinKind) {
       filters: [{ name: t(kind), extensions: kind === 'cat' ? ['kurocat'] : ['kurokb', 'json'] }],
     })
     if (typeof selected !== 'string') return
-    const imported = await importSkinFile(selected, kind)
-    await skinStore.refresh()
-    await selectSkin(kind, imported.id, true)
+    await skinStore.applyFile(selected, kind)
   } catch (error) {
     const key = error instanceof Error ? error.message : ''
     message.error(['invalidSkin', 'invalidCat', 'invalidKeyboard', 'newerSkin'].includes(key) ? t(key) : t('importFailed'))
     void logError(`[skin] Import: ${String(error)}`)
   } finally {
     importing.value = undefined
+  }
+}
+
+async function copyMcpConfig() {
+  try {
+    const command = await invoke<string | null>('skin_mcp_node') ?? 'node'
+    const server = { command, args: [await join(await resourceDir(), 'mcp', 'server.mjs'), '--app-data', await appDataDir()] }
+    await writeText(JSON.stringify({ mcpServers: { bongostock: server } }, null, 2))
+    message.success(t('mcpCopied'))
+  } catch (error) {
+    message.error(t('mcpCopyFailed'))
+    void logError(`[skin] MCP config: ${String(error)}`)
   }
 }
 
@@ -97,7 +142,7 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
         await skinStore.refresh()
         const selected = item.kind === 'cat' ? catStore.catSkinId : catStore.keyboardSkinId
         const fallback = item.kind === 'cat' ? DEFAULT_CAT_ID : DEFAULT_KEYBOARD_ID
-        await selectSkin(item.kind, selected === item.id ? fallback : selected, true)
+        await skinStore.select(item.kind, selected === item.id ? fallback : selected, true)
       } catch (error) {
         message.error(t('removeFailed'))
         void logError(`[skin] Removal: ${String(error)}`)
@@ -108,151 +153,320 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
 </script>
 
 <template>
-  <ProList :title="t('interface')">
-    <ThemeMode />
-  </ProList>
-
-  <section
-    v-for="library in libraries"
-    :key="library.kind"
-    class="settings-section"
+  <div
+    ref="tabList"
+    :aria-label="t('styleTabs')"
+    class="appearance-tabs"
+    :inert="workshopOpen"
+    role="tablist"
   >
-    <div class="skin-heading">
-      <h2 class="settings-section-title">
-        {{ t(library.kind) }}
-      </h2>
-      <button
-        :aria-label="t(library.kind === 'cat' ? 'importCat' : 'importKeyboard')"
-        class="settings-button skin-icon"
-        :disabled="Boolean(importing)"
-        type="button"
-        @click="handleImport(library.kind)"
-      >
-        <i
-          aria-hidden="true"
-          class="i-lucide:plus"
-        />
-      </button>
-    </div>
-    <div class="skin-grid">
-      <div
-        v-for="item in library.items"
-        :key="item.id"
-        class="skin-card"
-        :class="{ selected: library.selected === item.id }"
-      >
-        <button
-          :aria-pressed="library.selected === item.id"
-          class="skin-choice"
-          type="button"
-          @click="selectSkin(item.kind, item.id)"
-        >
-          <KurocatSkinPreview :item="item" />
-          <span class="skin-caption">
-            <strong>{{ name(item) }}</strong>
-            <small v-if="item.author">{{ item.author }}</small>
-          </span>
-          <i
-            v-if="library.selected === item.id"
-            aria-hidden="true"
-            class="skin-check i-lucide:check"
-          />
-        </button>
-        <button
-          v-if="!item.builtIn"
-          :aria-label="t('removeSkin', { name: name(item) })"
-          class="settings-button skin-remove skin-icon"
-          type="button"
-          @click="confirmDelete(item)"
-        >
-          <i
-            aria-hidden="true"
-            class="i-lucide:x"
-          />
-        </button>
-      </div>
-    </div>
-    <div
-      v-if="library.kind === 'keyboard'"
-      class="settings-group keyboard-effects"
+    <button
+      v-for="tab in tabs"
+      :id="`style-tab-${tab}`"
+      :key="tab"
+      :aria-controls="`style-panel-${tab}`"
+      :aria-selected="activeTab === tab"
+      role="tab"
+      :tabindex="activeTab === tab ? 0 : -1"
+      type="button"
+      @click="selectTab(tab)"
+      @keydown="handleTabKey($event, tab)"
     >
-      <ProListItem :title="t('keyboardMarquee')">
-        <Switch
-          v-model:checked="catStore.keyboardMarquee"
-          :aria-label="t('keyboardMarquee')"
-        />
-      </ProListItem>
-    </div>
-  </section>
+      {{ t(tab) }}
+    </button>
+  </div>
+  <div
+    v-for="tab in tabs"
+    v-show="activeTab === tab"
+    :id="`style-panel-${tab}`"
+    :key="tab"
+    :aria-labelledby="`style-tab-${tab}`"
+    :inert="workshopOpen"
+    role="tabpanel"
+  >
+    <template v-if="activeTab === tab">
+      <template v-if="tab === 'skins'">
+        <ProList>
+          <ProListItem
+            :title="t('workshop')"
+            @click="workshopOpen = true"
+          >
+            <button
+              :aria-label="t('workshop')"
+              class="settings-button skin-icon"
+              type="button"
+              @click.stop="workshopOpen = true"
+            >
+              <i
+                aria-hidden="true"
+                class="i-lucide:chevron-right"
+              />
+            </button>
+          </ProListItem>
+          <ProListItem title="MCP">
+            <button
+              :aria-label="t('copyMcp')"
+              class="settings-button skin-icon"
+              :title="t('copyMcp')"
+              type="button"
+              @click="copyMcpConfig"
+            >
+              <i
+                aria-hidden="true"
+                class="i-lucide:copy"
+              />
+            </button>
+          </ProListItem>
+        </ProList>
 
-  <ProList :title="t('pet')">
-    <ProListItem :title="label('windowSize')">
-      <PercentRange
-        v-model="catStore.window.scale"
-        :label="label('windowSize')"
-        :max="300"
-        :min="50"
-      />
-    </ProListItem>
-    <ProListItem :title="label('opacity')">
-      <PercentRange
-        v-model="catStore.window.opacity"
-        :label="label('opacity')"
-        :max="100"
-        :min="10"
-      />
-    </ProListItem>
-    <ProListItem :title="t('frameRate')">
-      <SettingsSelect
-        v-model="catStore.window.frameRate"
-        :label="t('frameRate')"
-        :options="frameRateOptions"
-      />
-    </ProListItem>
-    <ProListItem :title="label('alwaysOnTop')">
-      <Switch
-        v-model:checked="catStore.window.alwaysOnTop"
-        :aria-label="label('alwaysOnTop')"
-      />
-    </ProListItem>
-    <ProListItem :title="label('passThrough')">
-      <Switch
-        v-model:checked="catStore.window.passThrough"
-        :aria-label="label('passThrough')"
-      />
-    </ProListItem>
-    <ProListItem :title="label('keepInScreen')">
-      <Switch
-        v-model:checked="catStore.window.keepInScreen"
-        :aria-label="label('keepInScreen')"
-      />
-    </ProListItem>
-    <ProListItem :title="label('hideOnHover')">
-      <Switch
-        v-model:checked="catStore.window.hideOnHover"
-        :aria-label="label('hideOnHover')"
-      />
-    </ProListItem>
-    <ProListItem
-      v-if="catStore.window.hideOnHover"
-      :title="t('hoverDelay')"
-    >
-      <InputNumber
-        :aria-label="t('hoverDelay')"
-        :min="0"
-        suffix="s"
-        :value="catStore.window.hideOnHoverDelay"
-        @update:value="value => { if (typeof value === 'number') catStore.window.hideOnHoverDelay = value }"
-      />
-    </ProListItem>
-  </ProList>
+        <section
+          v-for="library in libraries"
+          :key="library.kind"
+          class="settings-section"
+        >
+          <div class="skin-heading">
+            <h2 class="settings-section-title">
+              {{ t(library.kind) }}
+            </h2>
+            <button
+              :aria-label="t(library.kind === 'cat' ? 'importCat' : 'importKeyboard')"
+              class="settings-button skin-icon"
+              :disabled="Boolean(importing)"
+              type="button"
+              @click="handleImport(library.kind)"
+            >
+              <i
+                aria-hidden="true"
+                class="i-lucide:plus"
+              />
+            </button>
+          </div>
+          <div class="skin-grid">
+            <div
+              v-for="item in library.items"
+              :key="item.id"
+              class="skin-card"
+              :class="{ selected: library.selected === item.id }"
+            >
+              <button
+                :aria-pressed="library.selected === item.id"
+                class="skin-choice"
+                type="button"
+                @click="skinStore.select(item.kind, item.id)"
+              >
+                <KurocatSkinPreview :item="item" />
+                <span class="skin-caption">
+                  <strong>{{ name(item) }}</strong>
+                  <small v-if="item.author">{{ item.author }}</small>
+                </span>
+                <i
+                  v-if="library.selected === item.id"
+                  aria-hidden="true"
+                  class="skin-check i-lucide:check"
+                />
+              </button>
+              <button
+                v-if="!item.builtIn"
+                :aria-label="t('removeSkin', { name: name(item) })"
+                class="settings-button skin-remove skin-icon"
+                type="button"
+                @click="confirmDelete(item)"
+              >
+                <i
+                  aria-hidden="true"
+                  class="i-lucide:x"
+                />
+              </button>
+            </div>
+          </div>
+        </section>
+      </template>
+      <template v-else-if="tab === 'look'">
+        <ProList>
+          <ThemeMode />
+        </ProList>
 
-  <PanelAppearance />
+        <ProList :title="t('keyboard')">
+          <ProListItem :title="t('keyboardMarquee')">
+            <Switch
+              v-model:checked="catStore.keyboardMarquee"
+              :aria-label="t('keyboardMarquee')"
+            />
+          </ProListItem>
+          <ProListItem :title="t('levelKeyboard')">
+            <Switch
+              v-model:checked="catStore.effects.levelKeyboard"
+              :aria-label="t('levelKeyboard')"
+            />
+          </ProListItem>
+          <ProListItem :title="t('keyLegends')">
+            <Switch
+              v-model:checked="catStore.effects.keyLegends"
+              :aria-label="t('keyLegends')"
+            />
+          </ProListItem>
+        </ProList>
+      </template>
+      <template v-else-if="tab === 'interaction'">
+        <ProList>
+          <ProListItem
+            v-for="effect in interactionEffects"
+            :key="effect"
+            :title="t(effect)"
+          >
+            <Switch
+              v-model:checked="catStore.effects[effect]"
+              :aria-label="t(effect)"
+            />
+          </ProListItem>
+          <ProListItem :title="t('hourlyAnnouncement')">
+            <Switch
+              v-model:checked="catStore.hourlyAnnouncement"
+              :aria-label="t('hourlyAnnouncement')"
+            />
+          </ProListItem>
+          <ProListItem :title="t('musicHeadphones')">
+            <Switch
+              v-model:checked="catStore.musicHeadphones"
+              :aria-label="t('musicHeadphones')"
+            />
+          </ProListItem>
+        </ProList>
+      </template>
+      <template v-else-if="tab === 'pet'">
+        <CounterAppearance />
+        <ProList>
+          <ProListItem
+            v-for="effect in petAppearanceEffects"
+            :key="effect"
+            :title="t(effect)"
+          >
+            <Switch
+              v-model:checked="catStore.effects[effect]"
+              :aria-label="t(effect)"
+            />
+          </ProListItem>
+          <ProListItem
+            v-if="isMac"
+            :title="t('fullscreenOverlay')"
+          >
+            <Switch
+              v-model:checked="catStore.window.fullscreenOverlay"
+              :aria-label="t('fullscreenOverlay')"
+            />
+          </ProListItem>
+          <ProListItem :title="t('autoHideFullscreen')">
+            <Switch
+              v-model:checked="catStore.window.autoHideFullscreen"
+              :aria-label="t('autoHideFullscreen')"
+            />
+          </ProListItem>
+          <ProListItem :title="label('windowSize')">
+            <PercentRange
+              v-model="catStore.window.scale"
+              :label="label('windowSize')"
+              :max="300"
+              :min="50"
+            />
+          </ProListItem>
+          <ProListItem :title="label('opacity')">
+            <PercentRange
+              v-model="catStore.window.opacity"
+              :label="label('opacity')"
+              :max="100"
+              :min="10"
+            />
+          </ProListItem>
+          <ProListItem :title="t('frameRate')">
+            <SettingsSelect
+              v-model="catStore.window.frameRate"
+              :label="t('frameRate')"
+              :options="frameRateOptions"
+            />
+          </ProListItem>
+          <ProListItem :title="label('alwaysOnTop')">
+            <Switch
+              v-model:checked="catStore.window.alwaysOnTop"
+              :aria-label="label('alwaysOnTop')"
+            />
+          </ProListItem>
+          <ProListItem :title="label('passThrough')">
+            <Switch
+              v-model:checked="catStore.window.passThrough"
+              :aria-label="label('passThrough')"
+            />
+          </ProListItem>
+          <ProListItem :title="label('keepInScreen')">
+            <Switch
+              v-model:checked="catStore.window.keepInScreen"
+              :aria-label="label('keepInScreen')"
+            />
+          </ProListItem>
+          <ProListItem :title="label('hideOnHover')">
+            <Switch
+              v-model:checked="catStore.window.hideOnHover"
+              :aria-label="label('hideOnHover')"
+            />
+          </ProListItem>
+          <ProListItem
+            v-if="catStore.window.hideOnHover"
+            :title="t('hoverDelay')"
+          >
+            <InputNumber
+              :aria-label="t('hoverDelay')"
+              :min="0"
+              suffix="s"
+              :value="catStore.window.hideOnHoverDelay"
+              @update:value="value => { if (typeof value === 'number') catStore.window.hideOnHoverDelay = value }"
+            />
+          </ProListItem>
+        </ProList>
+      </template>
+      <PanelAppearance v-else />
+    </template>
+  </div>
+  <KurocatWorkshop
+    v-if="workshopOpen"
+    @close="workshopOpen = false"
+  />
 </template>
 
 <style scoped>
-.keyboard-effects {
-  margin-top: 8px;
+.appearance-tabs {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border: 1px solid var(--settings-line);
+  border-radius: 9px;
+  background: var(--settings-subtle);
+}
+
+.appearance-tabs button {
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--settings-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.appearance-tabs button:hover {
+  background: var(--settings-surface);
+}
+
+.appearance-tabs button[aria-selected='true'] {
+  border-color: var(--settings-line);
+  background: var(--settings-surface);
+  color: var(--settings-accent);
+  font-weight: 650;
 }
 
 .skin-heading {

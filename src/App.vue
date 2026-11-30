@@ -12,6 +12,7 @@ import { RouterView } from 'vue-router'
 import type { SkinKind } from './kurocat/catalog'
 import type { MarketSettingsSnapshot } from './stores/market'
 
+import { useMcpSkinRequests } from './composables/useMcpSkinRequests'
 import { useTauriListen } from './composables/useTauriListen'
 import { useWindowState } from './composables/useWindowState'
 import { LANGUAGE, LISTEN_KEY, WINDOW_LABEL } from './constants'
@@ -37,6 +38,7 @@ const watchlistStore = useWatchlistStore()
 const appWindow = getCurrentWebviewWindow()
 const { isRestored, restoreState } = useWindowState()
 const { locale } = useI18n()
+const startMcpRequests = useMcpSkinRequests()
 
 onMounted(async () => {
   if (appWindow.label !== WINDOW_LABEL.STOCK_PANEL) {
@@ -57,6 +59,7 @@ onMounted(async () => {
   watchlistStore.init()
   startWatchlistSync()
   await restoreState()
+  if (appWindow.label === WINDOW_LABEL.MAIN) startMcpRequests()
 })
 
 useTauriListen<MarketSettingsSnapshot>(LISTEN_KEY.MARKET_SETTINGS_CHANGED, ({ payload }) => {

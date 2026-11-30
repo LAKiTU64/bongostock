@@ -1,4 +1,9 @@
+pub mod admin_launch;
 pub mod audio_output;
+pub mod color_sampler;
 pub mod market;
 pub mod secret;
 pub mod skin;
+pub mod skin_mcp;
+pub mod workshop;
+pub mod pet_environment;

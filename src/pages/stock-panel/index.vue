@@ -19,16 +19,19 @@ import { hidePanelWithRetention, hideWindow, showWindow } from '@/plugins/window
 import { installPanelRecovery, logWindowError, recoveringPanel } from '@/plugins/windowRecovery'
 import { useMarketStore } from '@/stores/market'
 import { useWatchlistStore } from '@/stores/watchlist'
+import { resolvePanelTheme } from '@/utils/panelColors'
 import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlacement'
 
 import FunPanel from './FunPanel.vue'
 import NewsPanel from './NewsPanel.vue'
+import '@/assets/css/widgetTheme.css'
 
 const { t } = useI18n()
 
 const appWindow = getCurrentWebviewWindow()
 const marketStore = useMarketStore()
 const watchlistStore = useWatchlistStore()
+const palette = computed(() => resolvePanelTheme(watchlistStore.panel))
 const quotes = ref<StockQuote[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
@@ -1073,9 +1076,11 @@ function buildKlineChart(klines: StockKline[]) {
 
 <template>
   <main
-    class="stock-panel"
+    class="stock-panel widget-theme"
     :class="{ 'is-dimmed': isDimmed, 'is-opaque': isOpaque }"
+    :data-theme="palette.preset"
     :style="{
+      ...palette.style,
       '--dimmed-background-opacity': watchlistStore.panel.dimmedOpacity * 0.97 / 100,
       '--dimmed-opacity': watchlistStore.panel.dimmedOpacity / 100,
     }"
@@ -1335,8 +1340,8 @@ function buildKlineChart(klines: StockKline[]) {
           />
           <path
             class="close-line"
+            :class="{ rising: detailPercent >= 0 }"
             :d="detailChart.closePath"
-            :stroke="detailPercent >= 0 ? '#dc5146' : '#39a56e'"
           />
         </svg>
         <div class="chart-labels">
@@ -1510,14 +1515,14 @@ function buildKlineChart(klines: StockKline[]) {
   overflow: hidden;
   border: 0;
   border-radius: 12px;
-  background: rgb(255 250 243 / 97%);
-  color: #443d3e;
+  background: rgb(var(--panel-base-rgb) / 97%);
+  color: var(--panel-ink);
   font-family: var(--font-ui);
   transition: background-color 500ms ease;
 }
 
 .stock-panel.is-dimmed {
-  background: rgb(255 250 243 / var(--dimmed-background-opacity));
+  background: rgb(var(--panel-base-rgb) / var(--dimmed-background-opacity));
 }
 
 .stock-panel > * {
@@ -1530,7 +1535,7 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .stock-panel.is-opaque {
-  background: #fffaf3;
+  background: var(--panel-surface);
   transition: none;
 }
 
@@ -1563,8 +1568,8 @@ function buildKlineChart(klines: StockKline[]) {
   padding: 2px 5px;
   border: 0;
   border-radius: 7px;
-  background: rgb(68 61 62 / 7%);
-  color: #817576;
+  background: rgb(var(--panel-tint-rgb) / 7%);
+  color: var(--panel-muted);
   cursor: pointer;
   font: inherit;
   font-size: 9.5px;
@@ -1573,8 +1578,8 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .mode-tabs button.active {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font-weight: 650;
 }
 
@@ -1629,8 +1634,8 @@ function buildKlineChart(klines: StockKline[]) {
   padding-bottom: 2px;
   border: 0;
   border-radius: 6px;
-  background: rgb(68 61 62 / 9%);
-  color: #443d3e;
+  background: rgb(var(--panel-tint-rgb) / 9%);
+  color: var(--panel-ink);
   cursor: pointer;
   font: inherit;
   font-size: 19px;
@@ -1655,7 +1660,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .detail-title span {
   overflow: hidden;
-  color: #8d8182;
+  color: var(--panel-caption);
   font-size: 8px;
   line-height: 1.15;
   text-overflow: ellipsis;
@@ -1667,10 +1672,10 @@ function buildKlineChart(klines: StockKline[]) {
   align-self: flex-end;
   margin: 0 2px 1px 3px;
   padding: 1px 4px;
-  border: 1px solid rgb(68 61 62 / 9%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
   border-radius: 4px;
-  background: rgb(68 61 62 / 6%);
-  color: #8d8182;
+  background: rgb(var(--panel-tint-rgb) / 6%);
+  color: var(--panel-caption);
   font-size: 7px;
   line-height: 1.25;
   white-space: nowrap;
@@ -1683,7 +1688,7 @@ function buildKlineChart(klines: StockKline[]) {
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
-  background: rgb(68 61 62 / 7%);
+  background: rgb(var(--panel-tint-rgb) / 7%);
 }
 
 .detail-tab {
@@ -1692,7 +1697,7 @@ function buildKlineChart(klines: StockKline[]) {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #817576;
+  color: var(--panel-muted);
   cursor: pointer;
   font: inherit;
   font-size: 9px;
@@ -1700,8 +1705,8 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .detail-tab.active {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font-weight: 650;
 }
 
@@ -1727,7 +1732,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .detail-summary small {
   margin-left: auto;
-  color: #9a8e8f;
+  color: var(--panel-axis);
   font-size: 8px;
 }
 
@@ -1737,13 +1742,13 @@ function buildKlineChart(klines: StockKline[]) {
   flex: 1;
   place-content: center;
   gap: 5px;
-  color: #817576;
+  color: var(--panel-muted);
   font-size: 10px;
   text-align: center;
 }
 
 .detail-status.error {
-  color: #b85d55;
+  color: var(--panel-detail-error);
 }
 
 .detail-status button {
@@ -1751,8 +1756,8 @@ function buildKlineChart(klines: StockKline[]) {
   padding: 3px 8px;
   border: 0;
   border-radius: 5px;
-  background: rgb(68 61 62 / 10%);
-  color: #443d3e;
+  background: rgb(var(--panel-tint-rgb) / 10%);
+  color: var(--panel-ink);
   cursor: pointer;
   font: inherit;
   font-size: 9px;
@@ -1774,18 +1779,19 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .chart-grid {
-  stroke: rgb(68 61 62 / 12%);
+  stroke: rgb(var(--panel-tint-rgb) / 12%);
   stroke-dasharray: 2 3;
   stroke-width: 0.7;
 }
 
 .chart-session-divider {
-  stroke: rgb(68 61 62 / 18%);
+  stroke: rgb(var(--panel-tint-rgb) / 18%);
   stroke-dasharray: 1.5 2.5;
   stroke-width: 0.7;
 }
 
 .close-line {
+  stroke: var(--panel-fall);
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1794,7 +1800,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .average-line {
   fill: none;
-  stroke: rgb(132 117 118 / 65%);
+  stroke: rgb(var(--panel-average-rgb) / 65%);
   stroke-dasharray: 2 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1802,23 +1808,24 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .candle-wick {
-  stroke: #39a56e;
+  stroke: var(--panel-fall);
   stroke-width: 0.9;
 }
 
+.close-line.rising,
 .candle-wick.rising {
-  stroke: #dc5146;
+  stroke: var(--panel-rise);
 }
 
 .candle-body {
-  fill: #39a56e;
-  stroke: #39a56e;
+  fill: var(--panel-fall);
+  stroke: var(--panel-fall);
   stroke-width: 0.7;
 }
 
 .candle-body.rising {
-  fill: #dc5146;
-  stroke: #dc5146;
+  fill: var(--panel-rise);
+  stroke: var(--panel-rise);
 }
 
 .chart-labels {
@@ -1830,7 +1837,7 @@ function buildKlineChart(klines: StockKline[]) {
   flex-direction: column;
   justify-content: space-between;
   padding: 0 1px 13px 0;
-  color: #9a8e8f;
+  color: var(--panel-axis);
   font-size: 7px;
   line-height: 1;
   pointer-events: none;
@@ -1843,7 +1850,7 @@ function buildKlineChart(klines: StockKline[]) {
   left: 4px;
   display: flex;
   justify-content: space-between;
-  color: #9a8e8f;
+  color: var(--panel-axis);
   font-size: 7px;
   line-height: 1;
   pointer-events: none;
@@ -1855,7 +1862,7 @@ function buildKlineChart(klines: StockKline[]) {
   bottom: 0;
   left: 0;
   height: 10px;
-  color: #9a8e8f;
+  color: var(--panel-axis);
   font-size: 7px;
   line-height: 1;
   pointer-events: none;
@@ -1879,11 +1886,11 @@ function buildKlineChart(klines: StockKline[]) {
   flex-direction: column;
   gap: 2px;
   padding: 3px 5px;
-  border: 1px solid rgb(68 61 62 / 12%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 12%));
   border-radius: 5px;
-  background: rgb(255 250 243 / 96%);
-  box-shadow: 0 2px 7px rgb(68 61 62 / 12%);
-  color: #443d3e;
+  background: rgb(var(--panel-base-rgb) / 96%);
+  box-shadow: 0 2px 7px rgb(var(--panel-tint-rgb) / 12%);
+  color: var(--panel-ink);
   pointer-events: none;
   transform: translateY(-100%);
   white-space: nowrap;
@@ -1902,7 +1909,7 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .chart-tooltip span {
-  color: #8d8182;
+  color: var(--panel-caption);
   font-size: 7px;
   line-height: 1.1;
 }
@@ -1915,7 +1922,7 @@ function buildKlineChart(klines: StockKline[]) {
   flex: none;
   align-items: center;
   gap: 3px;
-  border-bottom: 1px solid rgb(68 61 62 / 9%);
+  border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
   cursor: grab;
 }
 
@@ -1948,7 +1955,7 @@ function buildKlineChart(klines: StockKline[]) {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #817576;
+  color: var(--panel-muted);
   cursor: pointer;
   font: inherit;
   font-size: 10px;
@@ -1957,8 +1964,8 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 :deep(.group-tab.active) {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
   font-weight: 650;
 }
 
@@ -1971,8 +1978,8 @@ function buildKlineChart(klines: StockKline[]) {
   padding: 0;
   border: 0;
   border-radius: 7px;
-  background: rgb(68 61 62 / 9%);
-  color: #443d3e;
+  background: rgb(var(--panel-tint-rgb) / 9%);
+  color: var(--panel-ink);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -1997,8 +2004,8 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .pin-button.active {
-  background: #443d3e;
-  color: #fffaf3;
+  background: var(--panel-selected);
+  color: var(--panel-on-selected);
 }
 
 .refresh-button:disabled {
@@ -2025,7 +2032,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .quote-list::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgb(68 61 62 / 18%);
+  background: rgb(var(--panel-tint-rgb) / 18%);
 }
 
 .quote-row {
@@ -2035,9 +2042,9 @@ function buildKlineChart(klines: StockKline[]) {
   align-items: center;
   justify-content: space-between;
   padding: 2px 5px;
-  border: 1px solid rgb(68 61 62 / 8%);
+  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 8%));
   border-radius: 7px;
-  background: rgb(255 255 255 / 58%);
+  background: rgb(var(--panel-card-rgb) / 58%);
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -2045,7 +2052,7 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .quote-row:hover:not(:disabled) {
-  background: rgb(255 255 255 / 86%);
+  background: rgb(var(--panel-card-rgb) / 86%);
 }
 
 .quote-row:disabled {
@@ -2072,7 +2079,7 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .quote-name span {
-  color: #8d8182;
+  color: var(--panel-caption);
   font-size: 8.5px;
   line-height: 1.2;
 }
@@ -2098,25 +2105,25 @@ function buildKlineChart(klines: StockKline[]) {
   flex: 1;
   place-content: center;
   gap: 4px;
-  color: #655b5c;
+  color: var(--panel-secondary);
   font-size: 12px;
   text-align: center;
 }
 
 .empty-state span {
-  color: #938788;
+  color: var(--panel-quiet);
   font-size: 10px;
 }
 
 .up {
-  color: #dc5146;
+  color: var(--panel-rise);
 }
 
 .down {
-  color: #39a56e;
+  color: var(--panel-fall);
 }
 
 .flat {
-  color: #817576;
+  color: var(--panel-muted);
 }
 </style>

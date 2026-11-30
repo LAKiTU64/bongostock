@@ -7,6 +7,7 @@ import { arch, platform, version } from '@tauri-apps/plugin-os'
 import { message } from 'antdv-next'
 import { useI18n } from 'vue-i18n'
 
+import BongoStockBrand from '@/components/BongoStockBrand.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { BONGOCAT_UPSTREAM_LINK, BONGOSTOCK_REPOSITORY_LINK } from '@/constants'
 import { useAppStore } from '@/stores/app'
@@ -19,7 +20,6 @@ const repositoryName = new URL(BONGOSTOCK_REPOSITORY_LINK).pathname.slice(1)
 const links = [
   { label: 'KuroCat Workshop · chanke17', href: 'https://github.com/chanke17/KuroCat-Workshop' },
   { label: 'BongoCat · ayangweb', href: BONGOCAT_UPSTREAM_LINK },
-  { label: 'Awesome-BongoCat · MMmmmoko', href: 'https://github.com/ayangweb/Awesome-BongoCat' },
 ]
 
 async function copyInfo() {
@@ -49,14 +49,9 @@ async function openLogs() {
 
 <template>
   <section class="settings-group about-app">
-    <img
-      alt=""
-      src="/logo.png"
-    >
-    <div class="about-identity">
-      <strong>{{ app.name }}</strong>
-      <span>v{{ app.version }}</span>
-    </div>
+    <BongoStockBrand class="about-brand">
+      <span class="about-version">v{{ app.version }}</span>
+    </BongoStockBrand>
     <button
       :aria-label="t('pages.preference.about.buttons.copy')"
       class="settings-button"
@@ -139,22 +134,15 @@ async function openLogs() {
   gap: 14px;
   padding: 15px;
 }
-.about-app img {
-  box-sizing: border-box;
-  border: 1px solid var(--settings-line);
-  border-radius: 9px;
-  width: 42px;
-  height: 42px;
-  object-fit: contain;
-}
-.about-identity {
-  display: grid;
+.about-brand {
+  --brand-symbol-size: 42px;
+  --brand-symbol-radius: 9px;
+  --brand-wordmark-width: 112px;
+  --brand-gap: 14px;
+
   flex: 1;
 }
-.about-identity strong {
-  font-size: 18px;
-}
-.about-identity span {
+.about-version {
   color: var(--settings-muted);
   font-variant-numeric: tabular-nums;
 }

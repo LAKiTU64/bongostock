@@ -76,7 +76,7 @@ test('restore sizes the pet before resolving an edge position and ignores startu
     await recorder.record()
   })
   assert.deepEqual(captures, [])
-  assert.deepEqual(rect, { x: 1300, y: 790, width: 93, height: 80.5 })
+  assert.deepEqual(rect, { x: 1300, y: 790, width: 93, height: 82.5 })
   await recorder.record()
   assert.deepEqual(captures, [rect])
 })
