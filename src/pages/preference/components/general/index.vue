@@ -11,6 +11,7 @@ import { isMac, isWindows } from '@/utils/platform'
 import Shortcuts from '../shortcut/index.vue'
 import Language from './components/language/index.vue'
 import MacosPermissions from './components/macos-permissions/index.vue'
+import ThemeMode from './components/theme-mode/index.vue'
 import WindowsPermissions from './components/windows-permissions/index.vue'
 import { useGeneralText } from './messages'
 
@@ -148,6 +149,7 @@ watch(shortcutsOpen, async (open) => {
           class="i-lucide:chevron-right"
         />
       </button>
+      <ThemeMode />
     </ProList>
     <MacosPermissions v-if="isMac" />
     <WindowsPermissions v-if="isWindows" />

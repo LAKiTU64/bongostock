@@ -2,7 +2,6 @@ export default {
   'zh-CN': {
     styleTabs: '样式分类',
     skins: '皮肤',
-    look: '外观',
     interaction: '互动',
     whiteOutline: '白色贴纸描边',
     horizontalFlip: '水平镜像',
@@ -26,6 +25,7 @@ export default {
     mcpCopied: '已复制 MCP 配置',
     mcpCopyFailed: '无法复制 MCP 配置',
     keyboard: '键鼠配色',
+    keyboardSettings: '键盘',
     keyboardMarquee: '键盘跑马灯流光',
     frameRate: '帧率',
     unlimited: '不限',
@@ -93,7 +93,6 @@ export default {
   'en-US': {
     styleTabs: 'Appearance categories',
     skins: 'Skins',
-    look: 'Look',
     interaction: 'Interactions',
     whiteOutline: 'White sticker outline',
     horizontalFlip: 'Mirror horizontally',
@@ -117,6 +116,7 @@ export default {
     mcpCopied: 'MCP configuration copied',
     mcpCopyFailed: 'Could not copy MCP configuration',
     keyboard: 'Keyboard & mouse',
+    keyboardSettings: 'Keyboard',
     keyboardMarquee: 'Keyboard RGB Marquee',
     frameRate: 'Frame rate',
     unlimited: 'Unlimited',

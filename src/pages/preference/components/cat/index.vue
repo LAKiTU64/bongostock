@@ -21,7 +21,6 @@ import { useCatStore } from '@/stores/cat'
 import { useSkinStore } from '@/stores/skin'
 import { isMac } from '@/utils/platform'
 
-import ThemeMode from '../general/components/theme-mode/index.vue'
 import CounterAppearance from './CounterAppearance.vue'
 import KurocatWorkshop from './KurocatWorkshop.vue'
 import messages from './messages'
@@ -34,7 +33,7 @@ const catStore = useCatStore()
 const skinStore = useSkinStore()
 const importing = ref<SkinKind>()
 const workshopOpen = ref(false)
-const tabs = ['skins', 'look', 'interaction', 'pet', 'panel'] as const
+const tabs = ['skins', 'pet', 'interaction', 'panel'] as const
 type AppearanceTab = (typeof tabs)[number]
 const activeTab = ref<AppearanceTab>('skins')
 const tabList = useTemplateRef('tabList')
@@ -281,12 +280,9 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
           </div>
         </section>
       </template>
-      <template v-else-if="tab === 'look'">
-        <ProList>
-          <ThemeMode />
-        </ProList>
-
-        <ProList :title="t('keyboard')">
+      <template v-else-if="tab === 'pet'">
+        <CounterAppearance />
+        <ProList :title="t('keyboardSettings')">
           <ProListItem :title="t('keyboardMarquee')">
             <Switch
               v-model:checked="catStore.keyboardMarquee"
@@ -306,35 +302,6 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
             />
           </ProListItem>
         </ProList>
-      </template>
-      <template v-else-if="tab === 'interaction'">
-        <ProList>
-          <ProListItem
-            v-for="effect in interactionEffects"
-            :key="effect"
-            :title="t(effect)"
-          >
-            <Switch
-              v-model:checked="catStore.effects[effect]"
-              :aria-label="t(effect)"
-            />
-          </ProListItem>
-          <ProListItem :title="t('hourlyAnnouncement')">
-            <Switch
-              v-model:checked="catStore.hourlyAnnouncement"
-              :aria-label="t('hourlyAnnouncement')"
-            />
-          </ProListItem>
-          <ProListItem :title="t('musicHeadphones')">
-            <Switch
-              v-model:checked="catStore.musicHeadphones"
-              :aria-label="t('musicHeadphones')"
-            />
-          </ProListItem>
-        </ProList>
-      </template>
-      <template v-else-if="tab === 'pet'">
-        <CounterAppearance />
         <ProList>
           <ProListItem
             v-for="effect in petAppearanceEffects"
@@ -418,6 +385,32 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
               suffix="s"
               :value="catStore.window.hideOnHoverDelay"
               @update:value="value => { if (typeof value === 'number') catStore.window.hideOnHoverDelay = value }"
+            />
+          </ProListItem>
+        </ProList>
+      </template>
+      <template v-else-if="tab === 'interaction'">
+        <ProList>
+          <ProListItem
+            v-for="effect in interactionEffects"
+            :key="effect"
+            :title="t(effect)"
+          >
+            <Switch
+              v-model:checked="catStore.effects[effect]"
+              :aria-label="t(effect)"
+            />
+          </ProListItem>
+          <ProListItem :title="t('hourlyAnnouncement')">
+            <Switch
+              v-model:checked="catStore.hourlyAnnouncement"
+              :aria-label="t('hourlyAnnouncement')"
+            />
+          </ProListItem>
+          <ProListItem :title="t('musicHeadphones')">
+            <Switch
+              v-model:checked="catStore.musicHeadphones"
+              :aria-label="t('musicHeadphones')"
             />
           </ProListItem>
         </ProList>
