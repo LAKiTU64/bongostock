@@ -1,21 +1,14 @@
 # Third-Party Notices
 
-本文件说明 BongoStock 源码仓库和本地皮肤功能涉及的第三方项目与素材边界。公开仓库：<https://github.com/LAKiTU64/bongostock>。
+本文件记录 BongoStock 当前使用的第三方代码、素材和接口。
 
 ## BongoCat
 
 - Project: <https://github.com/ayangweb/BongoCat>
 - Author: ayangweb
-- License: MIT
+- License: MIT（沿用的代码版本）
 
-BongoStock 以 BongoCat 桌面应用为基础开发。BongoCat 的许可证原文和署名见其上游仓库。
-
-## MMmmmoko / Awesome-BongoCat
-
-- Model repository: <https://github.com/ayangweb/Awesome-BongoCat>
-- Illustrated/model assets credited to: MMmmmoko
-
-MMmmmoko 的模型由 BongoStock 旧版使用。旧模型的相关素材和发布许可依其作者附带说明。
+BongoStock 以 BongoCat 桌面应用为基础开发。沿用的 MIT 许可原文与署名见 [LICENSE](LICENSE)。
 
 ## KuroCat Workshop
 

@@ -11,7 +11,6 @@
       "cat": {
         "title": "Cat",
         "labels": {
-          "skinSettings": "Skin Settings",
           "skin": "Desktop Pet Skin",
           "modelSettings": "Model Settings",
           "mirrorMode": "Mirror Mode",
@@ -31,9 +30,6 @@
           "maxFPS": "Max Frame Rate"
         },
         "hints": {
-          "skinSettings": "The MMmmmoko standard and keyboard models are bundled; other appearances are imported as local .bongoskin packs.",
-          "githubSkin": "The bundled Bongo-Cat-Mver standard model by MMmmmoko.",
-          "steamSkin": "Kept for legacy settings; import other skins from a local skin pack.",
           "mirrorMode": "When enabled, the model will be mirrored horizontally.",
           "mouseMirror": "When enabled, the mouse will mirror the hand movement.",
           "ignoreMouse": "When enabled, the model will not respond to mouse events. Useful for keyboard mode or gamepad mode.",
@@ -46,10 +42,6 @@
           "autoReleaseDelay": "On Windows, some system keys cannot capture release events and will auto-release after timeout.",
           "hideOnHover": "When enabled, the window hides automatically on mouse hover. You can set a delay; 0 means hide immediately.",
           "maxFPS": "Limit the maximum frame rate for model rendering. Lowering the frame rate can reduce CPU/GPU usage."
-        },
-        "options": {
-          "githubSkin": "MMmmmoko",
-          "steamSkin": "StrayRogue"
         }
       },
       "market": {

@@ -11,7 +11,6 @@
       "cat": {
         "title": "猫咪设置",
         "labels": {
-          "skinSettings": "皮肤设置",
           "skin": "桌宠皮肤",
           "modelSettings": "模型设置",
           "mirrorMode": "镜像模式",
@@ -31,9 +30,6 @@
           "maxFPS": "最大帧率"
         },
         "hints": {
-          "skinSettings": "默认内置 MMmmmoko 标准模式和键盘模式；其他外观通过本地 .bongoskin 皮肤包导入。",
-          "githubSkin": "MMmmmoko 创作的 Bongo-Cat-Mver 标准模型，随应用内置。",
-          "steamSkin": "兼容旧配置；其他皮肤请通过本地皮肤包导入。",
           "mirrorMode": "启用后，模型将水平镜像翻转。",
           "mouseMirror": "启用后，鼠标将镜像跟随手部移动。",
           "ignoreMouse": "启用后，模型将不再响应鼠标事件，适用于键盘模式或手柄模式。",
@@ -46,10 +42,6 @@
           "autoReleaseDelay": "由于 Windows 下部分系统级按键无法捕获释放事件，超时后将自动视为已释放。",
           "hideOnHover": "启用后，鼠标悬停窗口时自动隐藏。可设置延迟时间，0 表示立即隐藏。",
           "maxFPS": "限制模型渲染的最大帧率，降低帧率可以减少 CPU/GPU 占用。"
-        },
-        "options": {
-          "githubSkin": "MMmmmoko",
-          "steamSkin": "StrayRogue"
         }
       },
       "market": {
