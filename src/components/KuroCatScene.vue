@@ -437,10 +437,6 @@ onUnmounted(() => {
   right: 27.6%;
 }
 
-.pet-counter:active {
-  filter: brightness(0.95);
-}
-
 .pet-counter:focus-visible {
   box-shadow: inset 0 0 0 1px currentColor;
 }

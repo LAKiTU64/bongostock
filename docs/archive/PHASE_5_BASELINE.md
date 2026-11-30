@@ -1,6 +1,6 @@
 # Phase 5 历史功能基线
 
-> 历史实施快照：本文记录 Phase 5 当时的代码与环境，不代表当前行为。当前状态见 [README](../README.md)、[项目接续总览](PROJECT_HANDOFF.md)和[资讯中心设计](NEWS_CENTER_DESIGN.md)。
+> 本文记录 Phase 5 的实施与验证。当前使用文档见 [README](../../README.md)。
 
 日期：2026-08-08
 

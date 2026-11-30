@@ -7,6 +7,8 @@ date: 2026-08-10
 
 # BongoStock 产品方案
 
+> 早期产品方案。当前功能见 [BongoStock README](../../README.md)。
+
 > **现状注记（2026-08-11，dev/1.1 迭代）**：本文为 v0.1 历史设计稿。行情数据源已改为**仅外接云端**——客户端不再内置任何本地行情源（已移除 `stock-api` 依赖、东方财富/腾讯公开接口直连），报价/搜索/走势/K 线全部通过用户配置的 BongoStock API v1（Gateway）获取。本文第 2 节“数据源可控”与第 3 节“内置报价依赖”、第 7 节“内置源/外接源”表述不再适用于当前实现。
 
 ## 1. 产品定位
@@ -136,7 +138,7 @@ BongoStock 是一个 Windows/macOS 桌面宠物：它累计键盘与鼠标操作
 - 禁止重定向，响应最大 2 MiB；
 - 外接失败不会静默切回内置源。
 
-完整接口见[外接行情协议 v1](EXTERNAL_MARKET_API_V1.md)。HTTP 会暴露请求路径、代码与返回内容；HTTPS 可保护传输内容，但网络侧仍可能看到目标主机、时间和流量特征。
+完整接口见[外接行情协议 v1](../EXTERNAL_MARKET_API_V1.md)。HTTP 会暴露请求路径、代码与返回内容；HTTPS 可保护传输内容，但网络侧仍可能看到目标主机、时间和流量特征。
 
 ## 8. 资讯中心
 
@@ -195,4 +197,4 @@ cargo test --locked
 Pop-Location
 ```
 
-当前功能与已知边界以 [README](../README.md)、[项目接续总览](PROJECT_HANDOFF.md)和[资讯中心设计](NEWS_CENTER_DESIGN.md)为准。
+当前功能与使用入口见 [README](../../README.md)。

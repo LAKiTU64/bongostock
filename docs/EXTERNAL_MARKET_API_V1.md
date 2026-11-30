@@ -1,160 +1,28 @@
-# BongoStock 外接行情协议 v1
+# 网关连接与接口
 
-外接行情服务是用户自建或信任的第三方服务，也是桌面端唯一的行情数据来源（客户端不内置任何本地行情源）。
+BongoStock Gateway 为客户端提供行情、资讯、自选同步和 B 站功能。服务端配置见 [Gateway 部署指南](https://github.com/LAKiTU64/bongostock-gateway/blob/main/docs/SERVER_DEPLOYMENT.md)，接口请求和响应字段见 [Gateway API](https://github.com/LAKiTU64/bongostock-gateway/blob/main/API.md)。
 
-## 连接设置
+## 连接客户端
 
-- Base URL：仅支持 `http://` 或 `https://`；默认地址为 `https://123.57.156.148`；
-- Timeout：1,000～30,000 ms，默认 8,000 ms；
-- Bearer Token：可选，保存在本机应用数据中，应用重启后自动恢复。
+在「设置 → 连接」填入服务地址和网关 token。默认地址为 `https://123.57.156.148`，自建网关使用自己的 HTTP 或 HTTPS 地址。请求超时默认 8,000 ms，可设为 1,000～30,000 ms。跨设备连接使用 HTTPS。
 
-推荐生产或跨设备连接使用 HTTPS。HTTP 适合本机、可信局域网或明确接受明文风险的环境。
+点击「测试连接」会请求 `GET /v1/capabilities`。连接成功后，可在「设置 → 行情」同步自选或打开 Web 自选管理页，或在「设置 → 视频」扫码登录 B 站。资讯是否可用取决于网关的资讯配置。
 
-## 安全约束
+正式构建将 token 存入系统凭据库（macOS 钥匙串、Windows 凭据管理器）。前端开发模式将 token 存入本地配置，备份与日志分享时应妥善处理凭据。
 
-Rust 请求层执行以下限制：
+## 客户端使用的接口
 
-- 只允许 `GET` 和 `POST`；
-- 请求的 scheme 与 host 必须和配置的 Base URL 一致；
-- 路径必须位于 `/v1/` 下；
-- 禁止自动跟随重定向；
-- 单次响应最大 2 MiB；
-- 超时采用设置值；
-- Token 只通过 `Authorization: Bearer <token>` 发送给已配置主机。Token 会以明文存在本机应用数据文件中，请勿提交、上传或分享该文件。
+| 功能 | API |
+| --- | --- |
+| 测试连接 | `GET /v1/capabilities` |
+| 证券搜索与报价 | `POST /v1/search`、`POST /v1/quotes` |
+| 图表 | `POST /v1/trends`（分时、5 日）、`POST /v1/klines`（前复权日 K） |
+| 资讯 | `POST /v1/news/search` |
+| 自选同步 | `GET /v1/watchlist`、`POST /v1/watchlist/replace` |
+| B 站账号与播放进度 | `/v1/bili/*` |
+| 视频列表与每周必看期数 | `GET /v1/feeds`、`GET /v1/feeds/weekly/issues` |
+| 封面与播放流 | `/v1/media/cover`、`/v1/media/stream` |
 
-这些限制降低误发和重定向泄露风险，但服务端、网络管理员或 TLS 终端仍可能看到目标主机、访问时间、流量大小；使用 HTTP 时还可能直接看到路径、参数、证券代码和返回内容。
+客户端的 JSON 请求使用 `Authorization: Bearer`，请求限制在所配置网关的 `/v1/` 下。原生请求层支持 GET、POST 和 DELETE，禁止自动跟随重定向，单次 JSON 响应上限为 2 MiB。封面与视频由媒体元素直接从网关加载。Web 自选管理页通过客户端打开时由网关建立浏览器会话，入口为 `/watchlist`。
 
-## 接口
-
-### `GET /v1/capabilities`
-
-返回服务能力。当前桌面端允许任意 JSON 对象，并将其用于连接测试或能力展示。
-
-```json
-{
-  "protocol": "bongostock-market-v1",
-  "quotes": true,
-  "search": true,
-  "trends": ["intraday", "five-day"],
-  "klines": ["day"]
-}
-```
-
-### `POST /v1/quotes`
-
-请求：
-
-```json
-{ "codes": ["SH000001", "SZ399001"] }
-```
-
-响应可直接返回数组，也可包装为 `{ "quotes": [...] }`：
-
-```json
-{
-  "quotes": [
-    {
-      "code": "SH000001",
-      "name": "上证指数",
-      "price": 3600.12,
-      "changePercent": 0.35,
-      "updatedAt": "2026-08-08T03:30:00.000Z"
-    }
-  ]
-}
-```
-
-### `POST /v1/search`
-
-请求：
-
-```json
-{ "query": "588170" }
-```
-
-响应可直接返回数组，也可包装为 `{ "candidates": [...] }`：
-
-```json
-{
-  "candidates": [
-    { "code": "SH588170", "name": "示例基金", "market": "SH" }
-  ]
-}
-```
-
-### `POST /v1/trends`
-
-请求中的 `days` 只使用 `1` 或 `5`：
-
-```json
-{ "code": "SH000001", "days": 1 }
-```
-
-响应可直接返回趋势对象，也可包装为 `{ "data": { ... } }`：
-
-```json
-{
-  "code": "SH000001",
-  "name": "上证指数",
-  "preClose": 3587.66,
-  "points": [
-    {
-      "timestamp": "2026-08-08 09:30",
-      "date": "2026-08-08",
-      "time": "09:30",
-      "open": 3592.18,
-      "close": 3592.18,
-      "high": 3592.18,
-      "low": 3592.18,
-      "volume": 123456,
-      "amount": 456789000,
-      "average": 3592.18
-    }
-  ]
-}
-```
-
-响应也可包装为 `{ "data": { ... } }`。`days=5` 使用同一结构，`points` 跨越最近五个交易日。
-
-### `POST /v1/klines`
-
-请求：
-
-```json
-{ "code": "SH000001", "period": "day", "count": 30 }
-```
-
-响应可直接返回数组，也可包装为 `{ "klines": [...] }`：
-
-```json
-{
-  "klines": [
-    {
-      "date": "2026-08-08",
-      "open": 3588.1,
-      "high": 3612.8,
-      "low": 3579.2,
-      "close": 3600.12,
-      "volume": 123456789
-    }
-  ]
-}
-```
-
-## 数据约定
-
-- 证券代码使用 BongoStock 统一格式，例如 `SH000001`、`SZ399001`；
-- 时间优先使用 ISO 8601；日 K 也可使用可解析的 `YYYY-MM-DD`；
-- 数值字段应返回 JSON number，不要返回带单位的字符串；
-- 报价涨跌字段可使用 `percent` 或 `changePercent`。桌面端内部以小数保存：推荐返回 `0.0035` 表示 `+0.35%`；为兼容常见服务，绝对值大于 1 的输入会自动除以 100；
-- 不存在的数据应省略或返回 `null`，不要用无法区分的占位数；
-- 服务端应保持证券代码与请求顺序可追踪，并为错误返回明确 HTTP 状态码。
-
-## 最小部署建议
-
-1. 只开放这五类 `/v1/` 路由；
-2. 使用 HTTPS 和有效证书；
-3. 对 Token 做最小权限、轮换和速率限制；
-4. 不在日志中记录完整 Token；
-5. v1 的证券代码位于 POST JSON 请求体，不在 URL 路径中；使用 HTTPS 时正文会被传输加密，但目标主机、连接时间和流量大小仍可被网络侧观察；
-6. 对上游行情做短期缓存，避免桌面端并发造成不必要请求。
+客户端自选列表使用 `SH`、`SZ` 开头的沪深证券代码。同步以服务端时间戳检测并发修改，遇到冲突时可在「行情 → 云端同步」核对差异，再选择拉取或推送。

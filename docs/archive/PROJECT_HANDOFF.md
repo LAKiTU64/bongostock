@@ -1,5 +1,7 @@
 # BongoStock 项目接续总览
 
+> 1.2.0 阶段的开发交接记录。
+
 更新日期：2026-08-10
 
 ## 当前阶段
@@ -13,7 +15,7 @@ BongoStock 已发布 `v1.0.0`、`v1.0.1`、`1.1.0` 与 `1.2.0`，资讯中心 Ph
 - 正式发布：`v1.0.0`、`v1.0.1`、`1.1.0` 与 `1.2.0` 均已发布——Windows x64 NSIS 安装包与 macOS Apple Silicon DMG 见 [GitHub Release 1.2.0](https://github.com/LAKiTU64/bongostock/releases/tag/1.2.0)；暂无代码签名、公证或自动更新
 - 变更记录：见仓库根目录 `CHANGELOG.md`
 
-Phase 0～6 文档是历史实施快照；当前状态以 README、本文件、`NEWS_CENTER_DESIGN.md` 和实际代码为准。
+Phase 0～6 文档记录各阶段的实现。当前使用文档见 [README](../../README.md)。
 
 ## 产品边界
 
@@ -168,7 +170,7 @@ pnpm tauri dev
 - 最新模型、图表、资讯浮窗、字体、缩放和透明窗口改动仍需轻量实机回归；
 - DMG 对外分发前需要签名与公证。
 
-Windows/macOS 从源码运行、打包、权限和外接行情配置见 [`CLIENT_DEPLOYMENT.md`](CLIENT_DEPLOYMENT.md)。
+Windows/macOS 从源码运行、打包、权限和外接行情配置见 [`CLIENT_DEPLOYMENT.md`](../CLIENT_DEPLOYMENT.md)。
 
 ## 下一步
 

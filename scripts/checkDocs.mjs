@@ -14,30 +14,29 @@ const packageJson = JSON.parse(read('package.json'))
 const version = packageJson.version
 const scriptNames = new Set(Object.keys(packageJson.scripts))
 
-// 1. 版本号：package.json 是唯一事实来源，其余位置必须与之一致。
+// package.json 是 Tauri 打包版本的来源。
 const cargoVersion = read('src-tauri/Cargo.toml').match(/^version = "(.+)"$/m)?.[1]
+const lockVersion = read('Cargo.lock').match(/^\[\[package\]\]\nname = "bongo-stock"\nversion = "(.+)"$/m)?.[1]
+const tauriVersion = JSON.parse(read('src-tauri/tauri.conf.json')).version
 
-if (cargoVersion !== version)
-  failures.push(`src-tauri/Cargo.toml 的 version 是 ${cargoVersion}，package.json 是 ${version}`)
+if (tauriVersion !== '../package.json') {
+  failures.push('src-tauri/tauri.conf.json 的 version 应读取 ../package.json')
+}
 
-const versionClaims = [
-  ['README.md', /^- 当前版本：`(.+?)`$/m],
-  ['docs/PROJECT_HANDOFF.md', /^- 应用版本：`(.+?)`$/m],
-  ['HANDOFF_PROMPT.md', /^版本：(.+)$/m],
+const recordedVersions = [
+  ['src-tauri/Cargo.toml', cargoVersion],
+  ['Cargo.lock', lockVersion],
+  ['README.md', read('README.md').match(/^源码版本 \*\*(.+?)\*\*/m)?.[1]],
+  ['CHANGELOG.md', read('CHANGELOG.md').match(/^## (\d+\.\d+\.\d+)(?:[ \t].*)?$/m)?.[1]],
 ]
 
-for (const [file, pattern] of versionClaims) {
-  const claimed = read(file).match(pattern)?.[1]
-
-  if (claimed === undefined) failures.push(`${file} 找不到版本号声明，模式：${pattern}`)
+for (const [file, claimed] of recordedVersions) {
+  if (claimed === undefined) failures.push(`${file} 找不到客户端版本号`)
   else if (claimed !== version) failures.push(`${file} 声明版本 ${claimed}，package.json 是 ${version}`)
 }
 
-if (!read('CHANGELOG.md').includes(`## ${version} `))
-  failures.push(`CHANGELOG.md 缺少 ${version} 的条目`)
-
-// 2. 文档里写的 pnpm 脚本必须真实存在，避免脚本改名后文档留下死命令。
-const docFiles = ['README.md', 'HANDOFF_PROMPT.md', 'CHANGELOG.md', 'docs/CLIENT_DEPLOYMENT.md', 'docs/PROJECT_HANDOFF.md', 'docs/DEVICE_TRANSFER_CHECKLIST.md']
+// 当前文档中的 pnpm 脚本必须存在。
+const docFiles = ['README.md', 'docs/CLIENT_DEPLOYMENT.md', 'docs/DEVICE_TRANSFER_CHECKLIST.md', 'docs/EXTERNAL_MARKET_API_V1.md']
 const scriptReference = /\bpnpm (?:run )?([a-z][\w:-]*)/g
 // pnpm 的内置命令和直通命令不是 package.json 脚本。
 const passthrough = new Set(['install', 'exec', 'tauri', 'run', 'add', 'remove', 'up', 'why', 'store', 'dlx', 'create', 'test'])
@@ -55,7 +54,7 @@ for (const file of docFiles) {
   }
 }
 
-// 3. 默认外接服务地址：代码与协议文档必须一致。
+// 默认网关地址以客户端配置为准。
 const defaultBaseUrl = read('src/stores/market.ts').match(/DEFAULT_BASE_URL = '(.+?)'/)?.[1]
 const documentedBaseUrl = read('docs/EXTERNAL_MARKET_API_V1.md').match(/默认地址为 `(.+?)`/)?.[1]
 

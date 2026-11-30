@@ -8,7 +8,7 @@
 - Author: ayangweb
 - License: MIT
 
-BongoStock 的桌宠实现、模型目录兼容和交互方式参考了 BongoCat。BongoCat 的许可证文本及署名要求以其上游仓库为准。
+BongoStock 以 BongoCat 桌面应用为基础开发。BongoCat 的许可证原文和署名见其上游仓库。
 
 ## MMmmmoko / Awesome-BongoCat
 

@@ -1,6 +1,6 @@
 # Phase 4 基线
 
-> 历史实施快照：本文记录 Phase 4 当时的代码与环境，不代表当前行为。当前状态见 [Phase 6 基线](PHASE_6_BASELINE.md)和[项目接续总览](PROJECT_HANDOFF.md)。
+> 本文记录 Phase 4 的实施与验证。当前使用文档见 [README](../../README.md)。
 
 日期：2026-08-07
 

@@ -1,7 +1,6 @@
-Exit code: 0
-Wall time: 1.9 seconds
-Output:
 # BongoStock 资讯中心设计与实施计划
+
+> 资讯中心的设计与实施记录。当前功能见 [BongoStock README](../../README.md)。
 
 状态：Phase 0～6 已实现；Windows 客户端构建和桌面冒烟测试已通过，macOS 真机回归仍待完成。
 

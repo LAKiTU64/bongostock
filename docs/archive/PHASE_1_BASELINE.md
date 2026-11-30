@@ -1,6 +1,6 @@
 # Phase 1 Baseline
 
-> Historical implementation snapshot: this file records Phase 1 and is not the current product contract. See [Phase 6 baseline](PHASE_6_BASELINE.md) and [project handoff](PROJECT_HANDOFF.md).
+> 本文记录 Phase 1 的实施与验证。当前使用文档见 [README](../../README.md)。
 
 Date: 2026-08-07
 

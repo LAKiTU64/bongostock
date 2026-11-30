@@ -1,6 +1,6 @@
 # 新设备 Codex 接续提示
 
-这份文件用于在另一台设备或新的 Codex 任务中继续开发 BongoStock。当前事实以源码、[README](README.md)、[项目接续总览](docs/PROJECT_HANDOFF.md)和[资讯中心设计](docs/NEWS_CENTER_DESIGN.md)为准；Phase 文档仅是历史快照。
+> 1.2.0 阶段的设备交接提示。当前使用文档见 [README](../../README.md)。
 
 ## 获取项目
 
@@ -57,4 +57,4 @@ cd src-tauri && cargo test --locked
 
 应用设置、计数、自选股和导入皮肤不属于 Git 仓库。需要迁移时，应在两台个人设备之间单独复制，并在复制前退出应用。项目外私人皮肤包不得放入公开仓库或发布产物。
 
-更完整步骤见[设备迁移清单](docs/DEVICE_TRANSFER_CHECKLIST.md)。
+更完整步骤见[设备迁移清单](../DEVICE_TRANSFER_CHECKLIST.md)。
