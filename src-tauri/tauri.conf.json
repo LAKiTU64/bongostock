@@ -61,7 +61,7 @@
       "assetProtocol": {
         "enable": true,
         "scope": {
-          "allow": ["$RESOURCE/assets/models/**", "$APPDATA/**"],
+          "allow": ["$APPDATA/**"],
           "requireLiteralLeadingDot": false
         }
       }
@@ -80,7 +80,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["assets/tray.png", "assets/models"]
+    "resources": ["assets/tray.png"]
   },
   "plugins": {
     "fs": {

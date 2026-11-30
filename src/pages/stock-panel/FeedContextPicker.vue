@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
   folders: readonly { id: string, title: string }[]
@@ -10,7 +11,11 @@ const props = defineProps<{
   triggerTitle?: string
   beforeOpen?: () => Promise<boolean>
 }>()
+
 const emit = defineEmits<{ select: [id: string], close: [] }>()
+
+const { t } = useI18n()
+
 const menuId = useId()
 const root = ref<HTMLElement>()
 const trigger = ref<HTMLButtonElement>()
@@ -19,7 +24,7 @@ const open = ref(false)
 const opening = ref(false)
 let openRequest = 0
 const activeIndex = ref(0)
-const pickerLabel = computed(() => props.label || '收藏夹')
+const pickerLabel = computed(() => props.label || t('panelText.video.folder'))
 const selectedTitle = computed(() => props.triggerTitle || props.folders.find(folder => folder.id === props.selectedId)?.title || pickerLabel.value)
 
 function close(restoreFocus = false) {

@@ -8,7 +8,6 @@ import { WINDOW_LABEL } from '@/constants'
 import { logWindowError } from '@/plugins/windowRecovery'
 import { useAppStore } from '@/stores/app'
 import { useCatStore } from '@/stores/cat'
-import { useSkinStore } from '@/stores/skin'
 import { compactPetLayout } from '@/utils/petLayout'
 import { isMac } from '@/utils/platform'
 import { restorePosition, validSize, visibleOnDesktop } from '@/utils/windowGeometry'
@@ -28,7 +27,6 @@ export function useWindowState() {
   const { label } = appWindow
   const appStore = useAppStore()
   const catStore = useCatStore()
-  const skinStore = useSkinStore()
   const isRestored = ref(false)
   const unlisteners: (() => void)[] = []
   let disposed = false
@@ -88,8 +86,7 @@ export function useWindowState() {
       const saved = appStore.windowState[label]
       await windowPositionQueue(() => recorder.restore(async () => {
         if (label === WINDOW_LABEL.MAIN) {
-          const builtin = skinStore.findBuiltin(skinStore.resolveId(catStore.skin))
-          const layout = compactPetLayout(Boolean(builtin), catStore.window.scale, isMac ? 1 : globalThis.devicePixelRatio)
+          const layout = compactPetLayout(catStore.window.scale, isMac ? 1 : globalThis.devicePixelRatio)
           await appWindow.setSize(new LogicalSize(layout.windowWidth, layout.windowHeight))
         } else if (label !== WINDOW_LABEL.STOCK_PANEL && saved && !hasMixedWindowUnits(saved) && validSize(saved) && saved.width <= 8192 && saved.height <= 8192) {
           await appWindow.setSize(saved.version === 2 && saved.space === 'macos-logical'

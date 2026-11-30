@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { StockQuote } from '@/market/marketService'
 import type {
@@ -21,14 +22,17 @@ const props = defineProps<{
   initialSecurityCode?: string
   refreshToken: number
 }>()
+
 const emit = defineEmits<{
   activity: []
   groupChange: [id: string]
   loading: [value: boolean]
 }>()
 
-const timeRangeOptions = [['1d', '1天'], ['3d', '3天'], ['7d', '7天'], ['all', '不限']] as const
-const depthOptions = [['standard', '10条'], ['extended', '20条']] as const
+const { t, locale } = useI18n()
+
+const timeRangeOptions = computed(() => [['1d', t('panelText.news.oneDay')], ['3d', t('panelText.news.threeDays')], ['7d', t('panelText.news.sevenDays')], ['all', t('panelText.news.allDays')]] as const)
+const depthOptions = computed(() => [['standard', t('panelText.news.tenResults')], ['extended', t('panelText.news.twentyResults')]] as const)
 const newsStore = useNewsStore()
 const watchlistStore = useWatchlistStore()
 const loading = ref(false)
@@ -47,31 +51,31 @@ let listDrag: { pointerId: number, startY: number, scrollTop: number, moved: boo
 const presetOptions = computed<readonly (readonly [string, string])[]>(() => {
   if (newsStore.scope === 'briefing') {
     return [
-      ['auto', '自动'],
-      ['morning', '早报'],
-      ['noon', '午报'],
-      ['evening', '晚报'],
-      ['weekend', '周报'],
+      ['auto', t('panelText.news.automatic')],
+      ['morning', t('panelText.news.morning')],
+      ['noon', t('panelText.news.noon')],
+      ['evening', t('panelText.news.evening')],
+      ['weekend', t('panelText.news.weekend')],
     ]
   }
   if (newsStore.scope === 'security') {
     return [
-      ['latest', '动态'],
-      ['announcement', '公告'],
-      ['report', '研报'],
-      ['earnings', '业绩'],
-      ['risk', '风险'],
-      ['industry', '行业'],
+      ['latest', t('panelText.news.latest')],
+      ['announcement', t('panelText.news.announcements')],
+      ['report', t('panelText.news.reports')],
+      ['earnings', t('panelText.news.earnings')],
+      ['risk', t('panelText.news.risks')],
+      ['industry', t('panelText.news.industry')],
     ]
   }
   return [
-    ['overview', '综合'],
-    ['macro', '宏观'],
-    ['market', '市场'],
-    ['industry', '行业'],
-    ['company', '公司'],
-    ['announcement', '公告'],
-    ['report', '研报'],
+    ['overview', t('panelText.news.overview')],
+    ['macro', t('panelText.news.macro')],
+    ['market', t('panelText.news.market')],
+    ['industry', t('panelText.news.industry')],
+    ['company', t('panelText.news.company')],
+    ['announcement', t('panelText.news.announcements')],
+    ['report', t('panelText.news.reports')],
   ]
 })
 const activePreset = computed({
@@ -134,7 +138,7 @@ async function search() {
   showSecurityContext.value = false
   if (newsStore.scope === 'security' && !selectedSecurity.value) {
     result.value = undefined
-    errorMessage.value = '当前分组没有可检索的股票'
+    errorMessage.value = t('panelText.news.emptyGroup')
     return
   }
   const currentRequest = ++requestId
@@ -201,10 +205,10 @@ function closeItem() {
 }
 
 function formatTime(value?: string) {
-  if (!value) return '时间未知'
+  if (!value) return t('panelText.news.unknownDate')
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(locale.value, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -262,13 +266,13 @@ function handleListPointerEnd(event: PointerEvent) {
           >
             <path d="m14.5 5-7 7 7 7" />
           </svg>
-          返回
+          {{ t('panelText.news.back') }}
         </button>
         <span>{{ formatTime(selectedItem.publishedAt) }} · {{ selectedItem.source }}</span>
       </header>
       <h2>{{ selectedItem.title }}</h2>
       <p class="detail-content">
-        {{ selectedItem.summary || '暂无正文' }}
+        {{ selectedItem.summary || t('panelText.news.noSummary') }}
       </p>
       <footer
         v-if="selectedItem.url"
@@ -279,7 +283,7 @@ function handleListPointerEnd(event: PointerEvent) {
           @click.stop="openUrl(selectedItem.url)"
           @pointerdown.stop
         >
-          打开原文
+          {{ t('panelText.news.original') }}
         </button>
       </footer>
     </article>
@@ -287,11 +291,11 @@ function handleListPointerEnd(event: PointerEvent) {
     <template v-else>
       <div class="filter-row">
         <nav
-          aria-label="资讯范围"
+          :aria-label="t('panelText.news.scope')"
           class="scope-tabs"
         >
           <button
-            v-for="item in ([['market', '全市场'], ['briefing', '简报'], ['security', '个股']] as const)"
+            v-for="item in ([['market', t('panelText.news.wholeMarket')], ['briefing', t('panelText.news.briefing')], ['security', t('panelText.news.security')]] as const)"
             :key="item[0]"
             :class="{ active: newsStore.scope === item[0] }"
             type="button"
@@ -303,29 +307,29 @@ function handleListPointerEnd(event: PointerEvent) {
         <NewsFilterSelect
           v-model="activePreset"
           class="preset-select"
-          label="检索主题"
+          :label="t('panelText.news.topic')"
           :options="presetOptions"
         />
         <NewsFilterSelect
           v-model="newsStore.timeRange"
           align-end
           class="time-range-select"
-          label="时间范围"
+          :label="t('panelText.news.timeRange')"
           :options="timeRangeOptions"
         />
         <NewsFilterSelect
           v-model="newsStore.depth"
           align-end
           class="depth-select"
-          label="召回深度"
+          :label="t('panelText.news.depth')"
           :options="depthOptions"
         />
         <button
-          :aria-label="loading ? '正在搜索' : '搜索'"
+          :aria-label="loading ? t('panelText.news.searching') : t('panelText.news.search')"
           class="search-button"
           :class="{ 'has-query': query }"
           :disabled="loading"
-          :title="query ? `搜索（自定义：${query}；右键修改）` : '搜索；右键输入完整搜索词'"
+          :title="query ? t('panelText.news.searchCustom', { query }) : t('panelText.news.searchHint')"
           type="button"
           @click.stop="search"
           @contextmenu.prevent.stop="openCustomQuery"
@@ -355,13 +359,13 @@ function handleListPointerEnd(event: PointerEvent) {
         <input
           v-model="query"
           autofocus
-          placeholder="输入完整搜索词"
+          :placeholder="t('panelText.news.queryPlaceholder')"
           @input="dirty = true"
           @pointerdown.stop
         >
         <button
           v-if="query"
-          title="清除完整搜索词"
+          :title="t('panelText.news.clearQuery')"
           type="button"
           @click.stop="clearCustomQuery"
         >
@@ -371,7 +375,7 @@ function handleListPointerEnd(event: PointerEvent) {
           class="apply-button"
           type="submit"
         >
-          使用
+          {{ t('panelText.news.apply') }}
         </button>
       </form>
 
@@ -381,7 +385,7 @@ function handleListPointerEnd(event: PointerEvent) {
       >
         <select
           class="group-select"
-          title="股票分组"
+          :title="t('panelText.news.groups')"
           :value="activeGroup?.id"
           @change="handleGroupChange"
           @click.stop
@@ -397,7 +401,7 @@ function handleListPointerEnd(event: PointerEvent) {
         <select
           v-model="securityCode"
           class="security-select"
-          title="自选股票"
+          :title="t('panelText.news.watchlist')"
           @click.stop
         >
           <option
@@ -414,13 +418,13 @@ function handleListPointerEnd(event: PointerEvent) {
         v-if="result"
         class="news-stats"
       >
-        <span v-if="dirty">条件已变化，请点击搜索</span>
+        <span v-if="dirty">{{ t('panelText.news.dirty') }}</span>
         <span
           v-else
           class="result-summary"
-          :title="lastQuery ? `搜索词：${lastQuery}` : undefined"
-        >显示 {{ visibleItems.length }} 条 · {{ result?.meta.cached ? '缓存' : '实时' }}<template v-if="lastQuery"> · 搜索词：{{ lastQuery }}</template></span>
-        <span v-if="outOfRangeIds.size">{{ outOfRangeIds.size }} 条超出时间范围</span>
+          :title="lastQuery ? t('panelText.news.query', { query: lastQuery }) : undefined"
+        >{{ t('panelText.news.resultCount', { count: visibleItems.length }) }} · {{ result?.meta.cached ? t('panelText.news.cached') : t('panelText.news.live') }}<template v-if="lastQuery"> · {{ t('panelText.news.query', { query: lastQuery }) }}</template></span>
+        <span v-if="outOfRangeIds.size">{{ t('panelText.news.outOfRangeCount', { count: outOfRangeIds.size }) }}</span>
       </div>
 
       <div
@@ -431,26 +435,26 @@ function handleListPointerEnd(event: PointerEvent) {
           type="button"
           @click.stop="search"
         >
-          重试
+          {{ t('panelText.common.retry') }}
         </button>
       </div>
       <div
         v-else-if="loading && !result"
         class="news-status"
       >
-        正在从服务端检索资讯…
+        {{ t('panelText.news.retrieving') }}
       </div>
       <div
         v-else-if="!result"
         class="news-status"
       >
-        选择条件后点击搜索
+        {{ t('panelText.news.initial') }}
       </div>
       <div
         v-else-if="!visibleItems.length"
         class="news-status"
       >
-        当前条件没有结果
+        {{ t('panelText.news.empty') }}
       </div>
       <div
         v-else
@@ -472,7 +476,7 @@ function handleListPointerEnd(event: PointerEvent) {
             type="button"
             @click.stop="openItem(item)"
           >
-            <strong>{{ item.title }}</strong><span>{{ formatTime(item.publishedAt) }} · {{ item.source }}<em v-if="outOfRangeIds.has(item.id)"> · 超出范围</em></span>
+            <strong>{{ item.title }}</strong><span>{{ formatTime(item.publishedAt) }} · {{ item.source }}<em v-if="outOfRangeIds.has(item.id)"> · {{ t('panelText.news.outOfRange') }}</em></span>
           </button>
         </article>
       </div>

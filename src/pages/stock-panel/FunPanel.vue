@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { BiliFavoritesState } from '@/market/biliFavoritesSession'
 import type { BiliHistoryItem, PlaybackContext } from '@/market/biliHistory'
@@ -31,8 +32,12 @@ import FeedContextPicker from './FeedContextPicker.vue'
 import VideoPlayer from './VideoPlayer.vue'
 
 const props = defineProps<{ hiddenForPlayback: boolean }>()
+
+const { t } = useI18n()
+
 const marketStore = useMarketStore()
-const sources = [...FEED_SOURCES, { key: 'history', label: '历史' }, { key: 'favorites', label: '收藏' }] as const
+const sources = [...FEED_SOURCES, { key: 'history' }, { key: 'favorites' }] as const
+const sourceLabels = { rcmd: 'recommendations', weekly: 'weekly', rank: 'ranking', dynamic: 'following', history: 'history', favorites: 'favorites' } as const
 const source = ref<VideoSource | 'favorites'>('rcmd')
 const favoritesState = shallowRef<BiliFavoritesState>({ folders: [], loaded: false, loading: false, refreshing: false, error: '' })
 const weekly = createWeeklyIssuesSession({
@@ -42,7 +47,7 @@ const weekly = createWeeklyIssuesSession({
 const weeklyState = shallowRef(weekly.snapshot())
 const weeklyOptions = computed(() => weeklyState.value.issues.map(issue => ({
   id: String(issue.number),
-  title: issue.name.includes(`第${issue.number}期`) || issue.name === `第 ${issue.number} 期` ? issue.name : `第 ${issue.number} 期 · ${issue.name}`,
+  title: issue.name.includes(`第${issue.number}期`) || issue.name === `第 ${issue.number} 期` ? issue.name : t('panelText.video.issueWithName', { number: issue.number, name: issue.name }),
 })))
 const cacheKey = computed(() => source.value === 'favorites'
   ? favoriteCacheKey(favoritesState.value.selectedId ?? '')
@@ -72,14 +77,14 @@ const pager = createFeedPager({
   changed: () => pagerVersion.value += 1,
   async fetch(selected, page, cursor, refresh) {
     const context = accountState.value.context
-    if (!context) throw new Error('账号状态暂不可用，请重试。')
+    if (!context) throw new Error(t('panelText.video.accountError'))
     if (isFavoriteCacheKey(selected)) return favorites.readPage(selected.slice('favorites:'.length), page)
     if (selected === 'history') {
       const result = await account.readPage(cursor)
       return { ...result, items: cloudHistoryItems(result.items), hasMore: result.hasMore && Boolean(result.nextCursor) }
     }
     if (isWeeklyCacheKey(selected)) return fetchFeeds('weekly', page, { refresh, weeklyNumber: Number(selected.slice('weekly:'.length)) }, context.connection)
-    if (selected === 'weekly') throw new Error('请先选择每周必看期数。')
+    if (selected === 'weekly') throw new Error(t('panelText.video.selectEpisode'))
     return fetchFeeds(selected, page, { cursor, refresh }, context.connection)
   },
 })
@@ -127,12 +132,12 @@ const loading = computed(() => !displayItems.value.length && (accountState.value
 const errorMessage = computed(() => (source.value === 'favorites' ? favoritesState.value.error : source.value === 'weekly' ? weeklyState.value.error : '') || pageState.value.error || (privateSource.value ? accountState.value.error : ''))
 const canNext = computed(() => hasCachedNext(pageState.value) || pageState.value.hasMore)
 const statusText = computed(() => errorMessage.value || accountState.value.recentError)
-const footerLabel = computed(() => source.value === 'rank' && pageState.value.fallbackSource === 'bili' ? '热门' : '')
+const footerLabel = computed(() => source.value === 'rank' && pageState.value.fallbackSource === 'bili' ? t('panelText.video.popular') : '')
 const hasFooterContext = computed(() => Boolean(footerLabel.value || (source.value === 'favorites' && favoritesState.value.folders.length) || (source.value === 'weekly' && weeklyState.value.issues.length)))
 const emptyMessage = computed(() => {
-  if (source.value === 'favorites') return favoritesState.value.folders.length ? '这个收藏夹暂无可显示的视频。' : '账号暂无自己创建的收藏夹。'
-  if (source.value === 'history') return '云端账号暂无观看记录。'
-  return source.value === 'dynamic' ? '关注的账号暂时没有可显示的视频。' : '暂时没有可显示的视频。'
+  if (source.value === 'favorites') return favoritesState.value.folders.length ? t('panelText.video.emptyFolder') : t('panelText.video.noFolders')
+  if (source.value === 'history') return t('panelText.video.emptyHistory')
+  return source.value === 'dynamic' ? t('panelText.video.emptyFollowing') : t('panelText.video.emptyFeed')
 })
 
 const baseUrl = computed(() => marketStore.external.baseUrl.replace(/\/+$/, ''))
@@ -215,7 +220,7 @@ function progressReporter(context: PlaybackContext) {
       if (!disposed) void refreshIdentity(true)
     },
     failed: () => {
-      if (!disposed) syncMessage.value = '账号进度暂未同步，请检查网络后继续播放。'
+      if (!disposed) syncMessage.value = t('panelText.video.syncError')
     },
     succeeded: () => {
       if (!disposed) syncMessage.value = ''
@@ -374,7 +379,7 @@ defineExpose({ refresh, pause: stop })
   <div class="fun-panel">
     <div
       v-if="!playing"
-      aria-label="视频来源"
+      :aria-label="t('panelText.video.source')"
       class="sources"
       role="group"
     >
@@ -387,7 +392,7 @@ defineExpose({ refresh, pause: stop })
         type="button"
         @click="source = option.key"
       >
-        {{ option.label }}
+        {{ t(`panelText.video.${sourceLabels[option.key]}`) }}
       </button>
     </div>
 
@@ -423,7 +428,7 @@ defineExpose({ refresh, pause: stop })
               class="card-wrap"
             >
               <button
-                :aria-label="`播放：${item.title}`"
+                :aria-label="t('panelText.video.playTitle', { title: item.title })"
                 class="card"
                 :disabled="accountState.checking || !accountState.context"
                 type="button"
@@ -443,7 +448,7 @@ defineExpose({ refresh, pause: stop })
                     >{{ item.stat }}</span>
                     <span
                       v-else-if="item.playCount !== undefined"
-                      :aria-label="`播放量 ${item.playCount}`"
+                      :aria-label="t('panelText.video.views', { count: item.playCount })"
                       class="play-count"
                     >
                       <svg
@@ -468,7 +473,7 @@ defineExpose({ refresh, pause: stop })
             class="hint"
             role="status"
           >
-            加载中…
+            {{ t('panelText.common.loading') }}
           </p>
           <div
             v-else-if="needsLogin"
@@ -478,7 +483,7 @@ defineExpose({ refresh, pause: stop })
               type="button"
               @click="openVideoPreferences"
             >
-              登录 B 站
+              {{ t('panelText.video.login') }}
             </button>
           </div>
           <div
@@ -494,13 +499,13 @@ defineExpose({ refresh, pause: stop })
               type="button"
               @click="openVideoPreferences"
             >
-              登录 B 站
+              {{ t('panelText.video.login') }}
             </button>
             <button
               type="button"
               @click="retry"
             >
-              重试
+              {{ t('panelText.common.retry') }}
             </button>
           </div>
           <p
@@ -528,9 +533,9 @@ defineExpose({ refresh, pause: stop })
               :before-open="nativeScroll.suspend"
               :disabled="accountState.checking"
               :folders="weeklyOptions"
-              label="每周必看期数"
+              :label="t('panelText.video.issues')"
               :selected-id="String(weeklyState.selectedNumber)"
-              :trigger-title="`第 ${weeklyState.selectedNumber} 期`"
+              :trigger-title="t('panelText.video.issue', { number: weeklyState.selectedNumber })"
               @close="nativeScroll.resume"
               @select="selectIssue"
             />
@@ -550,23 +555,23 @@ defineExpose({ refresh, pause: stop })
                 :title="statusText"
               >{{ statusText }}</span>
               <button
-                :aria-label="`重试：${statusText}`"
+                :aria-label="t('panelText.video.retryStatus', { status: statusText })"
                 class="retry-button"
                 :disabled="pageState.loading || accountState.refreshingRecent || favoritesState.loading || refreshingFavorites"
                 :title="statusText"
                 type="button"
                 @click="retry"
               >
-                重试
+                {{ t('panelText.common.retry') }}
               </button>
             </div>
           </div>
           <nav
-            aria-label="视频翻页"
+            :aria-label="t('panelText.video.pager')"
             class="page-controls"
           >
             <button
-              aria-label="上一页"
+              :aria-label="t('panelText.common.previousPage')"
               class="page-previous"
               :disabled="pageState.refreshing || (pageState.page === 0 && !pageState.pendingNext)"
               type="button"
@@ -578,13 +583,13 @@ defineExpose({ refresh, pause: stop })
               ><path d="m8 2-4 4 4 4" /></svg>
             </button>
             <span
-              :aria-label="`第 ${pageState.page + 1} 页`"
+              :aria-label="t('panelText.video.page', { number: pageState.page + 1 })"
               aria-live="polite"
               class="page-number"
             >{{ pageState.page + 1 }}</span>
             <button
               :aria-busy="pageState.pendingNext"
-              :aria-label="pageState.pendingNext ? '正在加载下一页' : errorMessage && !hasCachedNext(pageState) ? '重试下一页' : '下一页'"
+              :aria-label="pageState.pendingNext ? t('panelText.video.loadingNext') : errorMessage && !hasCachedNext(pageState) ? t('panelText.video.retryNext') : t('panelText.common.nextPage')"
               class="page-following"
               :disabled="!displayItems.length || !canNext || pageState.pendingNext || pageState.refreshing"
               type="button"

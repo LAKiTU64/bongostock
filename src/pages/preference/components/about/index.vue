@@ -17,6 +17,7 @@ const app = useAppStore()
 const { t } = useI18n()
 const repositoryName = new URL(BONGOSTOCK_REPOSITORY_LINK).pathname.slice(1)
 const links = [
+  { label: 'KuroCat Workshop · chanke17', href: 'https://github.com/chanke17/KuroCat-Workshop' },
   { label: 'BongoCat · ayangweb', href: BONGOCAT_UPSTREAM_LINK },
   { label: 'Awesome-BongoCat · MMmmmoko', href: 'https://github.com/ayangweb/Awesome-BongoCat' },
 ]

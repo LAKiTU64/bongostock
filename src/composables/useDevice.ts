@@ -10,6 +10,8 @@ import {
 } from 'tauri-plugin-macos-permissions-api'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 
+import type { Rect } from '@/utils/windowGeometry'
+
 import { useAppStore } from '@/stores/app'
 import { useCatStore } from '@/stores/cat'
 import { inBetween } from '@/utils/is'
@@ -40,46 +42,29 @@ interface KeyboardEvent {
 
 type DeviceEvent = MouseButtonEvent | MouseMoveEvent | KeyboardEvent
 
+interface DeviceFeedback {
+  trackPointer: () => boolean
+  movePointer: (point: CursorPoint, window: Rect) => void
+  press: (kind: 'KeyboardPress' | 'MousePress', key: string) => void
+  releaseDrag: () => void
+}
+
 const appWindow = getCurrentWebviewWindow()
 
-const keyAliases: Record<string, string> = {
-  AltLeft: 'Alt',
-  AltRight: 'Alt',
-  ControlLeft: 'Control',
-  ControlRight: 'Control',
-  ShiftLeft: 'Shift',
-  ShiftRight: 'Shift',
-  MetaLeft: 'Meta',
-  MetaRight: 'Meta',
-}
-
-function normalizeKey(value: string) {
-  return keyAliases[value] ?? value
-}
-
-export function useDevice() {
+export function useDevice(feedback: DeviceFeedback) {
   const appStore = useAppStore()
   const catStore = useCatStore()
   const scaleFactor = ref(1)
-  const mouseLeftDown = ref(false)
-  const mouseRightDown = ref(false)
-  const pressedKeys = ref<string[]>([])
-  const keyPressedAt = new Map<string, number>()
-  const keyReleaseTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  const MIN_INPUT_FEEDBACK_MS = 48
   let requestedAccessibility = false
   let requestedInputMonitoring = false
   let listeningRequested = false
   let unlistenFocus: (() => void) | undefined
 
-  watch(() => catStore.window.hideOnHover, (enabled) => {
-    void invoke(INVOKE_KEY.SET_MOUSE_MOVE_ENABLED, { enabled })
+  watch([() => catStore.window.hideOnHover, () => feedback.trackPointer()], ([enabled, trackPointer]) => {
+    void invoke(INVOKE_KEY.SET_MOUSE_MOVE_ENABLED, { enabled, trackPointer })
   }, { immediate: true })
 
   onUnmounted(() => {
-    keyReleaseTimers.forEach(timer => clearTimeout(timer))
-    keyReleaseTimers.clear()
-    keyPressedAt.clear()
     unlistenFocus?.()
   })
 
@@ -188,53 +173,27 @@ export function useDevice() {
   })()
 
   useTauriListen<DeviceEvent>(LISTEN_KEY.DEVICE_CHANGED, ({ payload }) => {
-    if (payload.kind === 'MousePress' || payload.kind === 'MouseRelease') {
-      const pressed = payload.kind === 'MousePress'
-
-      if (payload.value === 'Left') mouseLeftDown.value = pressed
-      if (payload.value === 'Right') mouseRightDown.value = pressed
-    }
-
-    if (payload.kind === 'KeyboardPress') {
-      const key = normalizeKey(payload.value)
-      const releaseTimer = keyReleaseTimers.get(key)
-      if (releaseTimer) clearTimeout(releaseTimer)
-      keyReleaseTimers.delete(key)
-      keyPressedAt.set(key, performance.now())
-      if (!pressedKeys.value.includes(key)) pressedKeys.value = [...pressedKeys.value, key]
-    }
-
-    if (payload.kind === 'KeyboardRelease') {
-      const key = normalizeKey(payload.value)
-      const elapsed = performance.now() - (keyPressedAt.get(key) ?? 0)
-      const release = () => {
-        pressedKeys.value = pressedKeys.value.filter(value => value !== key)
-        keyPressedAt.delete(key)
-        keyReleaseTimers.delete(key)
-      }
-
-      if (elapsed >= MIN_INPUT_FEEDBACK_MS) release()
-      else keyReleaseTimers.set(key, setTimeout(release, MIN_INPUT_FEEDBACK_MS - elapsed))
-    }
+    if (payload.kind === 'MouseRelease' && payload.value === 'Left') feedback.releaseDrag()
 
     if (payload.kind === 'KeyboardPress' || payload.kind === 'MousePress') {
       catStore.interactionCount += 1
+      feedback.press(payload.kind, payload.value)
       return
     }
 
-    if (payload.kind !== 'MouseMove' || !catStore.window.hideOnHover) return
+    if (payload.kind !== 'MouseMove') return
 
-    const multiplier = appStore.windowState[WINDOW_LABEL.MAIN]?.space === 'macos-logical' ? 1 : scaleFactor.value
-    onHideOnHover(
-      payload.value.x * multiplier,
-      payload.value.y * multiplier,
-    )
+    const window = appStore.windowState[WINDOW_LABEL.MAIN]
+    const multiplier = window?.space === 'macos-logical' ? 1 : scaleFactor.value
+    const { x, y } = payload.value
+    if (catStore.window.hideOnHover) onHideOnHover(x * multiplier, y * multiplier)
+
+    if (feedback.trackPointer() && window?.width && window.height && !isNil(window.x) && !isNil(window.y)) {
+      feedback.movePointer({ x: x * multiplier, y: y * multiplier }, { x: window.x, y: window.y, width: window.width, height: window.height })
+    }
   })
 
   return {
     startListening,
-    mouseLeftDown,
-    mouseRightDown,
-    pressedKeys,
   }
 }

@@ -1,9 +1,11 @@
+export const KUROCAT_PET_SIZE = { width: 180, height: 160 } as const
+
 /** macOS window sizes are logical points. Other platforms keep physical-pixel sizing. */
-export function compactPetLayout(builtin: boolean, scalePercent: number, displayScale: number) {
+export function compactPetLayout(scalePercent: number, displayScale: number) {
   const scale = scalePercent / 100
   const factor = scale / displayScale
-  const width = (builtin ? 180 : 150) * factor
-  const height = (builtin ? 137 : 106) * factor
+  const width = KUROCAT_PET_SIZE.width * factor
+  const height = KUROCAT_PET_SIZE.height * factor
   const left = 6 * factor
   return { scale, left, width, height, windowWidth: width + left, windowHeight: height + factor }
 }

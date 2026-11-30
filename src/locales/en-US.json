@@ -101,33 +101,6 @@
           "exitApp": "Exit App"
         }
       },
-      "model": {
-        "title": "Model",
-        "labels": {
-          "deleteModel": "Delete Model"
-        },
-        "hints": {
-          "deleteSuccess": "Deleted Successfully",
-          "deleteModel": "Are you sure you want to delete this model?",
-          "importSuccess": "Imported Successfully",
-          "clickOrDragToImport": "Click or drag here to import"
-        },
-        "tooltips": {
-          "createModel": "Create Model",
-          "convertModel": "Convert Model",
-          "moreModels": "More Models"
-        },
-        "behaviorModal": {
-          "title": "Motions and Expressions",
-          "labels": {
-            "motion": "Motion",
-            "expression": "Expression",
-            "motionIndex": "Motion {index}",
-            "motionGroupIndex": "Motion Group {index}",
-            "expressionIndex": "Expression {index}"
-          }
-        }
-      },
       "shortcut": {
         "title": "Shortcuts",
         "labels": {
@@ -224,11 +197,158 @@
       "openSource": "Open Source"
     }
   },
-  "utils": {
-    "live2d": {
-      "hints": {
-        "notFound": "Model master configuration file not found, please ensure the model files are complete."
-      }
+  "utils": {},
+  "pet": {
+    "counter": "{count} inputs, toggle panel"
+  },
+  "panelText": {
+    "common": {
+      "retry": "Retry",
+      "loading": "Loading…",
+      "previousPage": "Previous page",
+      "nextPage": "Next page"
+    },
+    "panel": {
+      "tabs": "Panel tabs",
+      "market": "Markets",
+      "news": "News",
+      "videos": "Videos",
+      "hide": "Hide panel",
+      "plainPin": "Normal · switch to pinned",
+      "dimmedPin": "Pinned, dims when idle · switch to opaque",
+      "opaquePin": "Pinned and opaque · switch to normal",
+      "refreshMarket": "Refresh quotes",
+      "refreshDetails": "Refresh selected quote",
+      "refreshNews": "Refresh news",
+      "refreshVideos": "Refresh videos",
+      "watchlist": "Watchlist groups",
+      "backToWatchlist": "Back to watchlist",
+      "chartPeriod": "Chart period",
+      "intraday": "Intraday",
+      "fiveDay": "5 days",
+      "daily": "Daily",
+      "sourceTencent": "Tencent",
+      "sourceEastMoney": "East Money",
+      "sourceSina": "Sina",
+      "loadingDetails": "Loading quote details…",
+      "intradayChart": "Intraday price chart",
+      "dailyChart": "Daily candlestick chart",
+      "emptyChart": "No data for {period}",
+      "emptyWatchlist": "Your watchlist is empty",
+      "addWatchlist": "Add securities in Settings → Markets.",
+      "emptyGroup": "No securities in {group}",
+      "addGroup": "Add securities to this group in Settings.",
+      "notFound": "Not found",
+      "waitingQuote": "Awaiting quote",
+      "requestFailed": "Quotes unavailable: {error}",
+      "networkError": "Could not reach the data source. Check your proxy settings.",
+      "loadError": "Could not load data",
+      "source": "Data source: {source}",
+      "candleValues": "O {open}  H {high}  L {low}  C {close}",
+      "priceValues": "Price {price}  Avg {average}"
+    },
+    "video": {
+      "source": "Video sources",
+      "recommendations": "For you",
+      "weekly": "Weekly",
+      "ranking": "Trending",
+      "following": "Following",
+      "history": "History",
+      "favorites": "Favorites",
+      "folder": "Favorites folder",
+      "popular": "Popular",
+      "accountError": "Could not check the account. Try again.",
+      "selectEpisode": "Select a weekly issue first.",
+      "emptyFolder": "This folder has no videos.",
+      "noFolders": "This account has no favorites folders.",
+      "emptyHistory": "No watch history on this account.",
+      "emptyFollowing": "No videos from followed accounts.",
+      "emptyFeed": "No videos available.",
+      "syncError": "Could not sync progress. Check your network connection.",
+      "login": "Sign in to Bilibili",
+      "issues": "Weekly issues",
+      "issue": "Issue {number}",
+      "issueWithName": "Issue {number} · {name}",
+      "playTitle": "Play {title}",
+      "views": "{count} views",
+      "retryStatus": "Retry: {status}",
+      "pager": "Video pages",
+      "page": "Page {number}",
+      "loadingNext": "Loading next page",
+      "retryNext": "Retry next page",
+      "audioChanged": "Audio output changed. Playback is paused and muted.",
+      "noParts": "No playable episodes found",
+      "missingPart": "The last watched episode is unavailable. Opened the first episode.",
+      "partsFailed": "Could not load episodes",
+      "resume": "Press play to resume.",
+      "seekError": "Could not resume from your last position. You can seek manually.",
+      "playbackFailed": "Could not play this video. Retry or return to the list.",
+      "audioUnknown": "Could not identify the audio output. Press unmute again.",
+      "backToPlayer": "Back to player",
+      "backToList": "Back to videos",
+      "loadingParts": "Loading episodes…",
+      "parts": "Episodes",
+      "controls": "Playback controls",
+      "play": "Play",
+      "pause": "Pause",
+      "unmute": "Unmute",
+      "mute": "Mute",
+      "speed": "Playback speed {rate}× · change speed",
+      "progress": "Playback progress"
+    },
+    "news": {
+      "oneDay": "1 day",
+      "threeDays": "3 days",
+      "sevenDays": "7 days",
+      "allDays": "Any time",
+      "tenResults": "10 items",
+      "twentyResults": "20 items",
+      "automatic": "Auto",
+      "morning": "Morning",
+      "noon": "Midday",
+      "evening": "Evening",
+      "weekend": "Weekly",
+      "latest": "Latest",
+      "announcements": "Filings",
+      "reports": "Research",
+      "earnings": "Earnings",
+      "risks": "Risk",
+      "industry": "Industry",
+      "overview": "Overview",
+      "macro": "Macro",
+      "market": "Markets",
+      "company": "Companies",
+      "emptyGroup": "No securities in this group",
+      "unknownDate": "Date unknown",
+      "back": "Back",
+      "noSummary": "No summary",
+      "original": "Open article",
+      "scope": "News scope",
+      "wholeMarket": "All markets",
+      "briefing": "Briefing",
+      "security": "Security",
+      "topic": "Topic",
+      "timeRange": "Date range",
+      "depth": "Results",
+      "searching": "Searching",
+      "search": "Search",
+      "searchCustom": "Search “{query}” · right-click to edit",
+      "searchHint": "Search · right-click to enter a query",
+      "queryPlaceholder": "Enter a search query",
+      "clearQuery": "Clear query",
+      "apply": "Apply",
+      "groups": "Groups",
+      "watchlist": "Watchlist",
+      "dirty": "Filters changed. Search to update.",
+      "query": "Query: {query}",
+      "resultCount": "Showing {count}",
+      "cached": "Cached",
+      "live": "Live",
+      "outOfRangeCount": "{count} outside date range",
+      "outOfRange": "Outside date range",
+      "retrieving": "Searching for news…",
+      "initial": "Select filters and search",
+      "empty": "No results for these filters"
     }
   }
 }

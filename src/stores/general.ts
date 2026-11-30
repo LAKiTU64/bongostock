@@ -2,10 +2,13 @@ import { defineStore } from 'pinia'
 import { getLocale } from 'tauri-plugin-locale-api'
 import { reactive, ref } from 'vue'
 
-import { LANGUAGE } from '@/constants'
+import type { Language } from '@/locales/language'
+
+import { normalizeLanguage } from '@/locales/language'
+
+export type { Language } from '@/locales/language'
 
 export type Theme = 'auto' | 'light' | 'dark'
-export type Language = typeof LANGUAGE[keyof typeof LANGUAGE]
 
 export interface GeneralStore {
   app: {
@@ -51,18 +54,8 @@ export const useGeneralStore = defineStore('general', () => {
     isDark: false,
   })
 
-  const getLanguage = async () => {
-    const locale = await getLocale<Language>()
-
-    if (Object.values(LANGUAGE).includes(locale)) {
-      return locale
-    }
-
-    return LANGUAGE.EN_US
-  }
-
   const init = async () => {
-    appearance.language ??= await getLanguage()
+    appearance.language = normalizeLanguage(appearance.language ?? await getLocale<string>().catch(() => undefined))
     app.suppressAdminPrompt = Boolean(app.suppressAdminPrompt)
 
     if (migrated.value) return

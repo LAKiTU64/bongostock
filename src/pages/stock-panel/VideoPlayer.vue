@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useEventListener } from '@vueuse/core'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { AudioOutputState } from '@/market/audioSafety'
 import type { BiliHistoryItem, PlaybackContext } from '@/market/biliHistory'
@@ -16,7 +17,11 @@ import { fetchVideoParts } from '@/market/feedService'
 import { formatVideoTime, resumePosition } from '@/market/videoHistory'
 
 const props = defineProps<{ item: FeedItem, context: PlaybackContext, cloudHistory: readonly BiliHistoryItem[], signal: AbortSignal, reporter: ProgressReporter, syncMessage: string, hiddenForPlayback: boolean }>()
+
 const emit = defineEmits<{ back: [] }>()
+
+const { t } = useI18n()
+
 // Never resolve connection or identity from mutable settings while a video is open.
 const context = props.context
 const parts = ref<VideoPart[]>([])
@@ -47,7 +52,7 @@ const audioSafety = createAudioSafety({
   onInterrupt: () => {
     finishReport()
     paused.value = true
-    message.value = '音频输出已变化，已静音并暂停。请手动播放或开启声音。'
+    message.value = t('panelText.video.audioChanged')
   },
 })
 
@@ -119,16 +124,16 @@ async function loadParts(userInitiated = false) {
     const result = await fetchVideoParts(props.item.bvid!, context.connection)
     if (disposed || props.signal.aborted || request !== loadGeneration) return
     if (result.bvid !== props.item.bvid || !Array.isArray(result.parts) || result.parts.length === 0) {
-      throw new Error('未获取到可播放的选集')
+      throw new Error(t('panelText.video.noParts'))
     }
     parts.value = result.parts
     const previous = cloudHistoryItems(props.cloudHistory).find(row => row.bvid === props.item.bvid)
     const preferredCid = preferredHistoryCid(props.item, previous?.cid ? { cid: previous.cid } : undefined)
     const part = parts.value.find(row => row.cid === preferredCid) ?? parts.value[0]!
     selectPart(part)
-    if (preferredCid && preferredCid !== part.cid) message.value = '上次观看的分 P 已不可用，已打开第一 P。'
+    if (preferredCid && preferredCid !== part.cid) message.value = t('panelText.video.missingPart')
   } catch (reason) {
-    if (!disposed && request === loadGeneration) error.value = reason instanceof Error ? reason.message : '选集加载失败'
+    if (!disposed && request === loadGeneration) error.value = reason instanceof Error ? reason.message : t('panelText.video.partsFailed')
   } finally {
     if (!disposed && request === loadGeneration) loading.value = false
   }
@@ -140,7 +145,7 @@ async function startVideo(video: HTMLVideoElement, userInitiated = false) {
   const playing = await audioSafety.play(video, userInitiated)
   if (!playing && !disposed && current === generation && video === videoEl.value) {
     paused.value = video.paused
-    if (!message.value) message.value = '点击播放继续。'
+    if (!message.value) message.value = t('panelText.video.resume')
   }
 }
 
@@ -161,7 +166,7 @@ function onMetadata(event: Event) {
       video.currentTime = resume
     } catch {
       restoring.value = false
-      message.value = '未能恢复进度，可拖动进度条。'
+      message.value = t('panelText.video.seekError')
       void startVideo(video)
     }
   } else {
@@ -217,7 +222,7 @@ function onError(event: Event) {
   finishReport()
   audioSafety.stop()
   paused.value = true
-  error.value = '视频暂时无法播放，可重试或返回列表。'
+  error.value = t('panelText.video.playbackFailed')
 }
 
 function togglePlay() {
@@ -238,7 +243,7 @@ async function toggleMute() {
   if (!video.muted) {
     audioSafety.mute()
   } else if (!await audioSafety.unmute() && !disposed && video === videoEl.value) {
-    message.value = '未能确认当前音频输出，保持静音。请再次点击开启声音。'
+    message.value = t('panelText.video.audioUnknown')
   }
 }
 
@@ -316,7 +321,7 @@ defineExpose({ stop })
   >
     <div class="player-heading">
       <button
-        :aria-label="showParts ? '返回播放器' : '返回视频列表'"
+        :aria-label="showParts ? t('panelText.video.backToPlayer') : t('panelText.video.backToList')"
         class="back"
         type="button"
         @click="back"
@@ -370,18 +375,18 @@ defineExpose({ stop })
         class="player-status"
         :role="error ? 'alert' : 'status'"
       >
-        <span>{{ loading ? '正在加载选集…' : error }}</span>
+        <span>{{ loading ? t('panelText.video.loadingParts') : error }}</span>
         <button
           v-if="error"
           type="button"
           @click="retry"
         >
-          重试
+          {{ t('panelText.common.retry') }}
         </button>
       </div>
       <div
         v-if="showParts"
-        aria-label="视频选集"
+        :aria-label="t('panelText.video.parts')"
         class="parts-list"
       >
         <button
@@ -405,11 +410,11 @@ defineExpose({ stop })
       {{ message || syncMessage }}
     </p>
     <div
-      aria-label="播放控制"
+      :aria-label="t('panelText.video.controls')"
       class="player-controls"
     >
       <button
-        :aria-label="paused ? '播放' : '暂停'"
+        :aria-label="paused ? t('panelText.video.play') : t('panelText.video.pause')"
         :disabled="!ready || !!error || restoring"
         type="button"
         @click="togglePlay"
@@ -426,7 +431,7 @@ defineExpose({ stop })
         ><path d="M8 5v14M16 5v14" /></svg>
       </button>
       <button
-        :aria-label="muted ? '开启声音' : '静音'"
+        :aria-label="muted ? t('panelText.video.unmute') : t('panelText.video.mute')"
         :aria-pressed="!muted"
         :disabled="!ready || !!error || restoring"
         type="button"
@@ -448,7 +453,7 @@ defineExpose({ stop })
         </svg>
       </button>
       <button
-        :aria-label="`播放倍速：${playbackRate}倍，点击切换`"
+        :aria-label="t('panelText.video.speed', { rate: playbackRate })"
         class="playback-rate"
         type="button"
         @click="cyclePlaybackRate"
@@ -456,7 +461,7 @@ defineExpose({ stop })
         {{ playbackRate }}×
       </button>
       <input
-        aria-label="播放进度"
+        :aria-label="t('panelText.video.progress')"
         :aria-valuetext="`${formatVideoTime(seekPreview ?? position)} / ${formatVideoTime(duration)}`"
         :disabled="!ready || !!error || restoring"
         :max="duration || 1"

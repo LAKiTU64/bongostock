@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import { convertFileSrc } from '@tauri-apps/api/core'
 import { emit } from '@tauri-apps/api/event'
-import { resolveResource } from '@tauri-apps/api/path'
 import { open } from '@tauri-apps/plugin-dialog'
+import { error as logError } from '@tauri-apps/plugin-log'
 import { InputNumber, message, Modal, Switch } from 'antdv-next'
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { SkinEntryOfEitherKind, SkinKind } from '@/kurocat/catalog'
+import type { PetFrameRate } from '@/stores/cat'
+
+import KurocatSkinPreview from '@/components/KurocatSkinPreview.vue'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { LISTEN_KEY } from '@/constants'
-import { deleteImportedSkin, importSkinPack, skinAssetUrl } from '@/skins/skinService'
+import { DEFAULT_CAT_ID, DEFAULT_KEYBOARD_ID } from '@/kurocat/catalog'
+import SettingsSelect from '@/pages/preference/components/SettingsSelect.vue'
+import { deleteSkin, importSkinFile } from '@/skins/skinService'
 import { useCatStore } from '@/stores/cat'
-import { BUILTIN_SKIN_ID, BUILTIN_SKINS, useSkinStore } from '@/stores/skin'
+import { useSkinStore } from '@/stores/skin'
 
 import ThemeMode from '../general/components/theme-mode/index.vue'
 import messages from './messages'
@@ -23,82 +28,79 @@ const { t } = useI18n({ useScope: 'local', messages })
 const { t: generalText } = useI18n({ useScope: 'global' })
 const catStore = useCatStore()
 const skinStore = useSkinStore()
-const builtinPreviews = ref<Record<string, string>>({})
-const importing = ref(false)
-
-const skins = computed(() => [
-  ...BUILTIN_SKINS.map(item => ({
-    id: item.id,
-    image: builtinPreviews.value[item.id] ?? '/logo.png',
-    name: t(item.mode),
-    author: item.author,
-    imported: false,
-  })),
-  ...skinStore.imported.map(item => ({
-    id: item.id,
-    image: skinAssetUrl(item.previewPath),
-    name: item.name,
-    author: item.author,
-    imported: true,
-  })),
+const importing = ref<SkinKind>()
+const libraries = computed(() => [
+  { kind: 'cat' as const, items: skinStore.cats, selected: skinStore.resolveCat(catStore.catSkinId)?.id },
+  { kind: 'keyboard' as const, items: skinStore.keyboards, selected: skinStore.resolveKeyboard(catStore.keyboardSkinId)?.id },
 ])
-
-onMounted(async () => {
-  for (const item of BUILTIN_SKINS) {
-    try {
-      builtinPreviews.value[item.id] = convertFileSrc(await resolveResource(item.previewPath))
-    } catch {
-      // Keep the generic logo when a packaged preview is unavailable.
-    }
-  }
-})
+const frameRates: { label: string, value: PetFrameRate }[] = [
+  { label: '30 FPS', value: '30' },
+  { label: '60 FPS', value: '60' },
+  { label: '', value: 'unlimited' },
+]
+const frameRateOptions = computed(() => frameRates.map(option => ({ ...option, label: option.label || t('unlimited') })))
+const builtinLabels: Record<string, string> = {
+  [DEFAULT_CAT_ID]: 'black',
+  'kurocat:siamese': 'siamese',
+  'kurocat:shorthair': 'shorthair',
+  'kurocat:orangeWhite': 'orangeWhite',
+  [DEFAULT_KEYBOARD_ID]: 'cream',
+  'kurokb:graphite': 'graphite',
+  'kurokb:retro-cream': 'retroCream',
+}
 
 function label(key: string) {
   return generalText(`pages.preference.cat.labels.${key}`)
 }
 
-async function selectSkin(id: string) {
-  catStore.skin = id
-  await emit(LISTEN_KEY.SKIN_CHANGED, id)
+function name(item: SkinEntryOfEitherKind) {
+  const key = builtinLabels[item.id]
+  return key ? t(key) : item.name
 }
 
-async function handleImport() {
+async function selectSkin(kind: SkinKind, id: string, libraryChanged = false) {
+  if (kind === 'cat') catStore.catSkinId = id
+  else catStore.keyboardSkinId = id
+  await emit(LISTEN_KEY.SKIN_CHANGED, { kind, id, libraryChanged })
+}
+
+async function handleImport(kind: SkinKind) {
   if (importing.value) return
-  importing.value = true
+  importing.value = kind
   try {
     const selected = await open({
       multiple: false,
-      filters: [{ name: 'BongoStock Skin', extensions: ['bongoskin', 'zip'] }],
+      filters: [{ name: t(kind), extensions: kind === 'cat' ? ['kurocat'] : ['kurokb', 'json'] }],
     })
     if (typeof selected !== 'string') return
-    const imported = await importSkinPack(selected)
+    const imported = await importSkinFile(selected, kind)
     await skinStore.refresh()
-    await selectSkin(imported.id)
-    message.success(t('imported', { name: imported.name }))
+    await selectSkin(kind, imported.id, true)
   } catch (error) {
-    message.error(error instanceof Error ? error.message : String(error))
+    const key = error instanceof Error ? error.message : ''
+    message.error(['invalidSkin', 'invalidCat', 'invalidKeyboard', 'newerSkin'].includes(key) ? t(key) : t('importFailed'))
+    void logError(`[skin] Import: ${String(error)}`)
   } finally {
-    importing.value = false
+    importing.value = undefined
   }
 }
 
-function confirmDelete(id: string) {
-  const skin = skinStore.find(id)
-  if (!skin) return
+function confirmDelete(item: SkinEntryOfEitherKind) {
   Modal.confirm({
-    title: t('removeSkin', { name: skin.name }),
-    content: t('restore'),
+    title: t('removeSkin', { name: name(item) }),
     okText: t('remove'),
     okButtonProps: { danger: true },
     cancelText: t('cancel'),
     async onOk() {
       try {
-        await deleteImportedSkin(id)
+        await deleteSkin(item.id)
         await skinStore.refresh()
-        await selectSkin(catStore.skin === id ? BUILTIN_SKIN_ID : catStore.skin)
-        message.success(t('removed'))
+        const selected = item.kind === 'cat' ? catStore.catSkinId : catStore.keyboardSkinId
+        const fallback = item.kind === 'cat' ? DEFAULT_CAT_ID : DEFAULT_KEYBOARD_ID
+        await selectSkin(item.kind, selected === item.id ? fallback : selected, true)
       } catch (error) {
-        message.error(error instanceof Error ? error.message : String(error))
+        message.error(t('removeFailed'))
+        void logError(`[skin] Removal: ${String(error)}`)
       }
     },
   })
@@ -110,17 +112,21 @@ function confirmDelete(id: string) {
     <ThemeMode />
   </ProList>
 
-  <section class="settings-section">
+  <section
+    v-for="library in libraries"
+    :key="library.kind"
+    class="settings-section"
+  >
     <div class="skin-heading">
       <h2 class="settings-section-title">
-        {{ label('skin') }}
+        {{ t(library.kind) }}
       </h2>
       <button
-        :aria-label="t('importSkin')"
+        :aria-label="t(library.kind === 'cat' ? 'importCat' : 'importKeyboard')"
         class="settings-button skin-icon"
-        :disabled="importing"
+        :disabled="Boolean(importing)"
         type="button"
-        @click="handleImport"
+        @click="handleImport(library.kind)"
       >
         <i
           aria-hidden="true"
@@ -130,45 +136,52 @@ function confirmDelete(id: string) {
     </div>
     <div class="skin-grid">
       <div
-        v-for="item in skins"
+        v-for="item in library.items"
         :key="item.id"
         class="skin-card"
-        :class="{ selected: catStore.skin === item.id }"
+        :class="{ selected: library.selected === item.id }"
       >
         <button
-          :aria-pressed="catStore.skin === item.id"
+          :aria-pressed="library.selected === item.id"
           class="skin-choice"
           type="button"
-          @click="selectSkin(item.id)"
+          @click="selectSkin(item.kind, item.id)"
         >
-          <img
-            alt=""
-            draggable="false"
-            :src="item.image"
-          >
+          <KurocatSkinPreview :item="item" />
           <span class="skin-caption">
-            <strong>{{ item.name }}</strong>
+            <strong>{{ name(item) }}</strong>
             <small v-if="item.author">{{ item.author }}</small>
           </span>
           <i
-            v-if="catStore.skin === item.id"
+            v-if="library.selected === item.id"
             aria-hidden="true"
             class="skin-check i-lucide:check"
           />
         </button>
         <button
-          v-if="item.imported"
-          :aria-label="t('removeSkin', { name: item.name })"
+          v-if="!item.builtIn"
+          :aria-label="t('removeSkin', { name: name(item) })"
           class="settings-button skin-remove skin-icon"
           type="button"
-          @click="confirmDelete(item.id)"
+          @click="confirmDelete(item)"
         >
           <i
             aria-hidden="true"
-            class="i-lucide:trash-2"
+            class="i-lucide:x"
           />
         </button>
       </div>
+    </div>
+    <div
+      v-if="library.kind === 'keyboard'"
+      class="settings-group keyboard-effects"
+    >
+      <ProListItem :title="t('keyboardMarquee')">
+        <Switch
+          v-model:checked="catStore.keyboardMarquee"
+          :aria-label="t('keyboardMarquee')"
+        />
+      </ProListItem>
     </div>
   </section>
 
@@ -189,13 +202,11 @@ function confirmDelete(id: string) {
         :min="10"
       />
     </ProListItem>
-    <ProListItem :title="label('windowRadius')">
-      <InputNumber
-        :aria-label="label('windowRadius')"
-        :min="0"
-        suffix="%"
-        :value="catStore.window.radius"
-        @update:value="value => { if (typeof value === 'number') catStore.window.radius = value }"
+    <ProListItem :title="t('frameRate')">
+      <SettingsSelect
+        v-model="catStore.window.frameRate"
+        :label="t('frameRate')"
+        :options="frameRateOptions"
       />
     </ProListItem>
     <ProListItem :title="label('alwaysOnTop')">
@@ -240,6 +251,10 @@ function confirmDelete(id: string) {
 </template>
 
 <style scoped>
+.keyboard-effects {
+  margin-top: 8px;
+}
+
 .skin-heading {
   display: flex;
   align-items: center;
@@ -286,7 +301,7 @@ function confirmDelete(id: string) {
   text-align: start;
   cursor: pointer;
 }
-.skin-choice img {
+.skin-choice canvas {
   flex: none;
   width: 46px;
   height: 40px;

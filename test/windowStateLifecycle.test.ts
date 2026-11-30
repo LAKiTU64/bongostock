@@ -12,7 +12,7 @@ import { restorePosition } from '../src/utils/windowGeometry'
 import { createWindowStateRecorder, hasMixedWindowUnits, hydrateAppState, stateForWindowPosition } from '../src/utils/windowStateLifecycle'
 
 const screen = { id: 'main', scale: 2, bounds: { x: 0, y: 0, width: 1440, height: 900 }, work: { x: 0, y: 25, width: 1440, height: 875 } }
-const saved = { x: 1300, y: 790, width: 93, height: 69, version: 2 as const, space: 'macos-logical' as const }
+const saved = { x: 1300, y: 790, width: 93, height: 80.5, version: 2 as const, space: 'macos-logical' as const }
 
 test('mixed nested macOS records preserve a corroborated location without doubling native preference or pet dimensions', () => {
   const meta = { type: 'Physical', version: 2, space: 'macos-logical', scale: 2 }
@@ -68,7 +68,7 @@ test('restore sizes the pet before resolving an edge position and ignores startu
   })
   await recorder.record()
   await recorder.restore(async () => {
-    const layout = compactPetLayout(true, 50, 1)
+    const layout = compactPetLayout(50, 1)
     rect = { ...rect, width: layout.windowWidth, height: layout.windowHeight }
     await recorder.record()
   }, async () => {
@@ -76,7 +76,7 @@ test('restore sizes the pet before resolving an edge position and ignores startu
     await recorder.record()
   })
   assert.deepEqual(captures, [])
-  assert.deepEqual(rect, { x: 1300, y: 790, width: 93, height: 69 })
+  assert.deepEqual(rect, { x: 1300, y: 790, width: 93, height: 80.5 })
   await recorder.record()
   assert.deepEqual(captures, [rect])
 })

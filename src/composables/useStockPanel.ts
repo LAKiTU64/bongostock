@@ -24,7 +24,7 @@ export function toggleStockPanel(): Promise<void> {
   return toggleAuxiliaryWindow(WINDOW_LABEL.STOCK_PANEL, () => closeStockPanel('retain'))
 }
 
-export type StockPanelCloseReason = 'discard' | 'retain' | 'blur' | 'boss'
+export type StockPanelCloseReason = 'discard' | 'retain' | 'blur' | 'pet-click' | 'boss'
 
 export function closeStockPanel(reason: StockPanelCloseReason): Promise<void> {
   return emit(LISTEN_KEY.CLOSE_STOCK_PANEL, reason)

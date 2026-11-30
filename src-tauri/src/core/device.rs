@@ -2,6 +2,7 @@ use rdev::{Event, EventType, listen};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Runtime, command};
 use tauri_plugin_custom_window::MAIN_WINDOW_LABEL;
 
@@ -22,11 +23,13 @@ pub struct DeviceEvent {
 
 static IS_LISTENING: AtomicBool = AtomicBool::new(false);
 static MOUSE_MOVE_ENABLED: AtomicBool = AtomicBool::new(false);
+static TRACK_POINTER: AtomicBool = AtomicBool::new(false);
 static HAS_RECEIVED_EVENT: AtomicBool = AtomicBool::new(false);
 
 #[command]
-pub fn set_mouse_move_enabled(enabled: bool) {
+pub fn set_mouse_move_enabled(enabled: bool, track_pointer: Option<bool>) {
     MOUSE_MOVE_ENABLED.store(enabled, Ordering::Relaxed);
+    TRACK_POINTER.store(track_pointer.unwrap_or(false), Ordering::Relaxed);
 }
 
 // kIOHIDRequestTypeListenEvent
@@ -91,6 +94,7 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
     HAS_RECEIVED_EVENT.store(false, Ordering::SeqCst);
     tauri_plugin_log::log::info!("[device] Entering rdev input listener");
 
+    let mut last_pointer_update: Option<Instant> = None;
     let callback = move |event: Event| {
         if !HAS_RECEIVED_EVENT.swap(true, Ordering::SeqCst) {
             tauri_plugin_log::log::info!("[device] Received first native input event");
@@ -107,7 +111,13 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
             },
             EventType::MouseMove { x, y } => {
                 if !MOUSE_MOVE_ENABLED.load(Ordering::Relaxed) {
-                    return;
+                    if !TRACK_POINTER.load(Ordering::Relaxed)
+                        || last_pointer_update
+                            .is_some_and(|last| last.elapsed() < Duration::from_millis(16))
+                    {
+                        return;
+                    }
+                    last_pointer_update = Some(Instant::now());
                 }
 
                 DeviceEvent {

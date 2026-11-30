@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useEventListener } from '@vueuse/core'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { StockPanelCloseReason } from '@/composables/useStockPanel'
 import type { IntradayPoint, StockKline, StockQuote, TrendSeries } from '@/market/marketService'
@@ -23,6 +24,8 @@ import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlaceme
 import FunPanel from './FunPanel.vue'
 import NewsPanel from './NewsPanel.vue'
 
+const { t } = useI18n()
+
 const appWindow = getCurrentWebviewWindow()
 const marketStore = useMarketStore()
 const watchlistStore = useWatchlistStore()
@@ -35,9 +38,9 @@ const pinMode = ref<PinMode>('normal')
 const isPinned = computed(() => pinMode.value !== 'normal')
 const isOpaque = computed(() => pinMode.value === 'pinned-opaque')
 const pinButtonLabel = computed(() => {
-  if (pinMode.value === 'normal') return '当前：普通；点击切换为置顶（无操作时淡出）'
-  if (pinMode.value === 'pinned') return '当前：置顶（无操作时淡出）；点击切换为置顶且不透明'
-  return '当前：置顶且不透明；点击切换为普通'
+  if (pinMode.value === 'normal') return t('panelText.panel.plainPin')
+  if (pinMode.value === 'pinned') return t('panelText.panel.dimmedPin')
+  return t('panelText.panel.opaquePin')
 })
 const selectedQuote = ref<StockQuote>()
 const detailMode = ref<DetailMode>('intraday')
@@ -112,9 +115,9 @@ interface ChartHoverState {
   detail: string
 }
 const detailTabs: readonly { mode: DetailMode, label: string }[] = [
-  { mode: 'intraday', label: '分时' },
-  { mode: 'five-day', label: '5日' },
-  { mode: 'day-k', label: '日K' },
+  { mode: 'intraday', label: 'panelText.panel.intraday' },
+  { mode: 'five-day', label: 'panelText.panel.fiveDay' },
+  { mode: 'day-k', label: 'panelText.panel.daily' },
 ]
 
 const activeGroup = computed(() => watchlistStore.groups.find(group => group.id === activeGroupId.value)
@@ -156,9 +159,9 @@ const detailPrice = computed(() => {
 const detailPercent = computed(() => selectedQuote.value?.percent ?? 0)
 const detailLastTimestamp = computed(() => (intradaySeries.value ?? trendSeries.value)?.points.at(-1)?.timestamp ?? '')
 const detailTabLabel = computed(() => {
-  if (detailMode.value === 'intraday') return '分时'
-  if (detailMode.value === 'five-day') return '5日'
-  return '日K'
+  if (detailMode.value === 'intraday') return t('panelText.panel.intraday')
+  if (detailMode.value === 'five-day') return t('panelText.panel.fiveDay')
+  return t('panelText.panel.daily')
 })
 const detailProvider = computed(() => {
   if (detailMode.value === 'day-k') return dailyKlines.value.at(-1)?.source
@@ -169,12 +172,12 @@ const detailSourceLabel = computed(() => {
   return detailProvider.value === 'fqkline'
     ? 'fqkline'
     : detailProvider.value === 'tencent'
-      ? '腾讯'
+      ? t('panelText.panel.sourceTencent')
       : detailProvider.value === 'eastmoney'
-        ? '东财'
-        : detailProvider.value === 'sina' ? '新浪' : ''
+        ? t('panelText.panel.sourceEastMoney')
+        : detailProvider.value === 'sina' ? t('panelText.panel.sourceSina') : ''
 })
-const detailSourceTitle = computed(() => `当前数据源：${detailSourceLabel.value}`)
+const detailSourceTitle = computed(() => t('panelText.panel.source', { source: detailSourceLabel.value }))
 
 watch(() => watchlistStore.groups, (groups) => {
   if (groups.some(group => group.id === activeGroupId.value)) return
@@ -239,6 +242,8 @@ useTauriListen<StockPanelCloseReason>(LISTEN_KEY.CLOSE_STOCK_PANEL, ({ payload }
     void appWindow.emitTo(WINDOW_LABEL.STOCK_PANEL, 'stock-panel-playback-stopped')
   } else if (payload === 'blur') {
     scheduleFocusCheck()
+  } else if (payload === 'pet-click') {
+    dismissPanelForPetClick()
   } else {
     void closePanel(payload === 'retain')
   }
@@ -275,13 +280,24 @@ useEventListener('keydown', (event) => {
   void closePanel(false)
 })
 
+function canDismissUnpinnedPanel() {
+  return panelLifecycle.value === 'active'
+    && !isPinned.value && !recoveringPanel.value && !closeInProgress
+}
+
+function dismissPanelForPetClick() {
+  if (!canDismissUnpinnedPanel()) return
+  void windowPositionQueue(async () => {
+    if (canDismissUnpinnedPanel()) await performClosePanel(true)
+  }).catch(error => logWindowError('close stock panel after pet click', error))
+}
+
 // Native show/focus requests can resolve before the key-window handoff settles.
 // Recheck once after every reveal (including a retained player) and on blur.
 function scheduleFocusCheck() {
   clearTimeout(focusCheckTimer)
   const revision = ++focusRevision
-  const eligible = () => revision === focusRevision && panelLifecycle.value === 'active'
-    && !isPinned.value && !recoveringPanel.value && !closeInProgress
+  const eligible = () => revision === focusRevision && canDismissUnpinnedPanel()
 
   if (!eligible()) return
   focusCheckTimer = setTimeout(() => {
@@ -483,7 +499,7 @@ async function refreshQuotes(silent = false) {
   } catch (error) {
     if (requestId !== quoteRequestId || silent) return
 
-    errorMessage.value = `行情不可用：${error instanceof Error ? error.message : String(error)}`
+    errorMessage.value = t('panelText.panel.requestFailed', { error: error instanceof Error ? error.message : String(error) })
   } finally {
     if (requestId === quoteRequestId && !silent) loading.value = false
   }
@@ -817,7 +833,7 @@ function handleChartPointerMove(event: PointerEvent) {
       top: Math.max(3, y - 32),
       alignRight,
       title: kline.date,
-      detail: `开 ${formatChartPrice(kline.open)}  高 ${formatChartPrice(kline.high)}  低 ${formatChartPrice(kline.low)}  收 ${formatChartPrice(kline.close)}`,
+      detail: t('panelText.panel.candleValues', { open: formatChartPrice(kline.open), high: formatChartPrice(kline.high), low: formatChartPrice(kline.low), close: formatChartPrice(kline.close) }),
     }
     return
   }
@@ -839,7 +855,7 @@ function handleChartPointerMove(event: PointerEvent) {
     top: Math.max(3, y - 29),
     alignRight,
     title: point.timestamp,
-    detail: `价格 ${formatChartPrice(point.close)}  均价 ${formatChartPrice(point.average)}`,
+    detail: t('panelText.panel.priceValues', { price: formatChartPrice(point.close), average: formatChartPrice(point.average) }),
   }
 }
 
@@ -932,10 +948,10 @@ function formatDetailError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
 
   if (/failed to fetch|fetch failed|socket|连接/i.test(message)) {
-    return '数据源连接失败，请检查网络代理设置'
+    return t('panelText.panel.networkError')
   }
 
-  return message || '数据加载失败'
+  return message || t('panelText.panel.loadError')
 }
 
 function isAbortError(error: unknown) {
@@ -1069,7 +1085,7 @@ function buildKlineChart(klines: StockKline[]) {
     @wheel.passive="resetIdleFade"
   >
     <nav
-      aria-label="浮窗功能"
+      :aria-label="t('panelText.panel.tabs')"
       class="mode-tabs"
       @click.capture="handleToolbarClick"
       @lostpointercapture="handleDragPointerEnd"
@@ -1083,21 +1099,21 @@ function buildKlineChart(klines: StockKline[]) {
         type="button"
         @click.stop="setPanelMode('market')"
       >
-        行情
+        {{ t('panelText.panel.market') }}
       </button>
       <button
         :class="{ active: panelMode === 'news' }"
         type="button"
         @click.stop="setPanelMode('news')"
       >
-        资讯
+        {{ t('panelText.panel.news') }}
       </button>
       <button
         :class="{ active: panelMode === 'fun' }"
         type="button"
         @click.stop="setPanelMode('fun')"
       >
-        刷视频
+        {{ t('panelText.panel.videos') }}
       </button>
       <button
         :aria-label="pinButtonLabel"
@@ -1116,10 +1132,10 @@ function buildKlineChart(klines: StockKline[]) {
       </button>
       <button
         :aria-busy="loading || detailLoading || newsLoading"
-        :aria-label="panelMode === 'news' ? '刷新资讯' : panelMode === 'fun' ? '换一批' : '刷新行情'"
+        :aria-label="panelMode === 'news' ? t('panelText.panel.refreshNews') : panelMode === 'fun' ? t('panelText.panel.refreshVideos') : t('panelText.panel.refreshMarket')"
         class="toolbar-action refresh-button"
         :disabled="loading || detailLoading || newsLoading"
-        :title="panelMode === 'news' ? '刷新资讯' : panelMode === 'fun' ? '换一批' : selectedQuote ? '刷新该股票详细行情' : '刷新行情'"
+        :title="panelMode === 'news' ? t('panelText.panel.refreshNews') : panelMode === 'fun' ? t('panelText.panel.refreshVideos') : selectedQuote ? t('panelText.panel.refreshDetails') : t('panelText.panel.refreshMarket')"
         type="button"
         @click.stop="handleRefresh"
       >
@@ -1129,9 +1145,9 @@ function buildKlineChart(klines: StockKline[]) {
         />
       </button>
       <button
-        aria-label="隐藏浮窗"
+        :aria-label="t('panelText.panel.hide')"
         class="toolbar-action hide-button"
-        title="隐藏浮窗"
+        :title="t('panelText.panel.hide')"
         type="button"
         @click.stop="hidePanel"
       >
@@ -1152,7 +1168,7 @@ function buildKlineChart(klines: StockKline[]) {
       @pointerup="handleDragPointerEnd"
     >
       <nav
-        aria-label="自选分组"
+        :aria-label="t('panelText.panel.watchlist')"
         class="group-tabs"
         role="tablist"
         @click.capture="handleGroupTabsClick"
@@ -1220,7 +1236,7 @@ function buildKlineChart(klines: StockKline[]) {
         @pointerup="handleDragPointerEnd"
       >
         <button
-          aria-label="返回自选列表"
+          :aria-label="t('panelText.panel.backToWatchlist')"
           class="detail-back"
           type="button"
           @click.stop="closeDetail"
@@ -1241,7 +1257,7 @@ function buildKlineChart(klines: StockKline[]) {
       </header>
 
       <nav
-        aria-label="详细行情周期"
+        :aria-label="t('panelText.panel.chartPeriod')"
         class="detail-tabs"
         role="tablist"
       >
@@ -1256,7 +1272,7 @@ function buildKlineChart(klines: StockKline[]) {
           @click.stop="selectDetailMode(tab.mode)"
           @pointerdown.stop
         >
-          {{ tab.label }}
+          {{ t(tab.label) }}
         </button>
       </nav>
 
@@ -1270,7 +1286,7 @@ function buildKlineChart(klines: StockKline[]) {
         v-if="detailLoading && !detailReady"
         class="detail-status"
       >
-        正在加载详细行情…
+        {{ t('panelText.panel.loadingDetails') }}
       </div>
       <div
         v-else-if="detailError && !detailReady"
@@ -1282,7 +1298,7 @@ function buildKlineChart(klines: StockKline[]) {
           @click.stop="reloadDetail"
           @pointerdown.stop
         >
-          重试
+          {{ t('panelText.common.retry') }}
         </button>
       </div>
       <div
@@ -1292,7 +1308,7 @@ function buildKlineChart(klines: StockKline[]) {
         @pointermove="handleChartPointerMove"
       >
         <svg
-          aria-label="分时价格走势"
+          :aria-label="t('panelText.panel.intradayChart')"
           class="price-chart"
           preserveAspectRatio="none"
           role="img"
@@ -1365,7 +1381,7 @@ function buildKlineChart(klines: StockKline[]) {
         @pointermove="handleChartPointerMove"
       >
         <svg
-          aria-label="日K线"
+          :aria-label="t('panelText.panel.dailyChart')"
           class="price-chart"
           preserveAspectRatio="none"
           role="img"
@@ -1422,7 +1438,7 @@ function buildKlineChart(klines: StockKline[]) {
         v-else
         class="detail-status"
       >
-        暂无{{ detailTabLabel }}数据
+        {{ t('panelText.panel.emptyChart', { period: detailTabLabel }) }}
       </div>
     </section>
 
@@ -1430,16 +1446,16 @@ function buildKlineChart(klines: StockKline[]) {
       v-else-if="watchlistStore.totalCodes === 0"
       class="empty-state"
     >
-      还没有自选股
-      <span>请在偏好设置 → 行情中添加。</span>
+      {{ t('panelText.panel.emptyWatchlist') }}
+      <span>{{ t('panelText.panel.addWatchlist') }}</span>
     </section>
 
     <section
       v-else-if="!activeGroup?.codes.length"
       class="empty-state"
     >
-      {{ activeGroup?.name }}暂无股票
-      <span>可在偏好设置中添加到这个分组。</span>
+      {{ t('panelText.panel.emptyGroup', { group: activeGroup?.name }) }}
+      <span>{{ t('panelText.panel.addGroup') }}</span>
     </section>
 
     <section
@@ -1457,7 +1473,7 @@ function buildKlineChart(klines: StockKline[]) {
         @pointerdown.stop
       >
         <div class="quote-name">
-          <strong>{{ quote.name === '---' ? '未找到' : quote.name }}</strong>
+          <strong>{{ quote.name === '---' ? t('panelText.panel.notFound') : quote.name === '等待行情' ? t('panelText.panel.waitingQuote') : quote.name }}</strong>
           <span>{{ quote.code }}</span>
         </div>
         <div class="quote-price">

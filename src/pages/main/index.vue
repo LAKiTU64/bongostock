@@ -4,7 +4,9 @@ import { Menu, PredefinedMenuItem } from '@tauri-apps/api/menu'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
-import CompactCat from '@/components/CompactCat.vue'
+import type { KurocatZone } from '@/kurocat/runtime'
+
+import KuroCatScene from '@/components/KuroCatScene.vue'
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useAppShortcuts } from '@/composables/useAppShortcuts'
 import { useDevice } from '@/composables/useDevice'
@@ -19,35 +21,40 @@ import { compactPetLayout } from '@/utils/petLayout'
 import { isMac, isWindows } from '@/utils/platform'
 import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlacement'
 
-const { mouseLeftDown, mouseRightDown, pressedKeys, startListening } = useDevice()
 const appWindow = getCurrentWebviewWindow()
 const catStore = useCatStore()
+const kurocatScene = ref<InstanceType<typeof KuroCatScene>>()
+const pointerZone = ref<KurocatZone>('none')
+const zoneCursors: Partial<Record<KurocatZone, string>> = { head: 'grab', body: 'grab', keyboard: 'grab', mouse: 'pointer' }
+const { startListening } = useDevice({
+  trackPointer: () => catStore.window.visible,
+  movePointer: (point, window) => kurocatScene.value?.movePointer(point, window),
+  press: (kind, key) => {
+    if (kind === 'MousePress' && key === 'Left' && (pointerZone.value === 'head' || pointerZone.value === 'body')) return
+    kurocatScene.value?.press(kind, key)
+  },
+  releaseDrag: () => kurocatScene.value?.endDrag(),
+})
 const { getBaseMenu, getExitMenu } = useAppMenu()
 useTray()
 useAppShortcuts()
 const generalStore = useGeneralStore()
 const skinStore = useSkinStore()
-const leftPulse = ref(false)
-const rightPulse = ref(false)
 const displayScaleFactor = ref(globalThis.devicePixelRatio)
-const selectedSkin = computed(() => skinStore.resolveId(catStore.skin))
-const importedSkin = computed(() => skinStore.find(selectedSkin.value))
-const builtinSkin = computed(() => skinStore.findBuiltin(selectedSkin.value))
-const layout = computed(() => compactPetLayout(Boolean(builtinSkin.value), catStore.window.scale, isMac ? 1 : displayScaleFactor.value))
+const selectedCat = computed(() => skinStore.resolveCat(catStore.catSkinId))
+const selectedKeyboard = computed(() => skinStore.resolveKeyboard(catStore.keyboardSkinId))
+const countLabel = computed(() => new Intl.NumberFormat('en-US').format(catStore.interactionCount).replaceAll(',', ' '))
+const layout = computed(() => compactPetLayout(catStore.window.scale, isMac ? 1 : displayScaleFactor.value))
 const compactPetStyle = computed(() => ({
   '--pet-scale': layout.value.scale,
-  '--pet-radius': `${catStore.window.radius}%`,
   '--counter-font-size': `${(isMac ? 13 : 11) * layout.value.scale}px`,
   'left': `${layout.value.left}px`,
   'top': '0px',
   'width': `${layout.value.width}px`,
   'height': `${layout.value.height}px`,
 }))
-let leftPulseTimer: ReturnType<typeof setTimeout> | undefined
-let rightPulseTimer: ReturnType<typeof setTimeout> | undefined
 let pointerStart: { x: number, y: number } | undefined
-let isDragging = false
-let dragResetTimer: ReturnType<typeof setTimeout> | undefined
+let suppressDragClick = false
 let contextMenuOpen = false
 let disposed = false
 const listeners: (() => void)[] = []
@@ -63,9 +70,6 @@ onMounted(startListening)
 
 onUnmounted(() => {
   disposed = true
-  clearTimeout(leftPulseTimer)
-  clearTimeout(rightPulseTimer)
-  clearTimeout(dragResetTimer)
   listeners.forEach(unlisten => unlisten())
 })
 
@@ -83,22 +87,7 @@ onMounted(async () => {
   }))
 })
 
-watch([() => catStore.window.scale, () => catStore.skin], setCompactWindowSize)
-
-watch(() => catStore.interactionCount, (count) => {
-  const useLeftPaw = count % 2 === 1
-
-  if (useLeftPaw) {
-    clearTimeout(leftPulseTimer)
-    leftPulse.value = true
-    leftPulseTimer = setTimeout(() => leftPulse.value = false, 90)
-    return
-  }
-
-  clearTimeout(rightPulseTimer)
-  rightPulse.value = true
-  rightPulseTimer = setTimeout(() => rightPulse.value = false, 90)
-})
+watch(() => catStore.window.scale, setCompactWindowSize)
 
 watch(() => catStore.window.visible, async (value) => {
   if (value) {
@@ -118,42 +107,57 @@ watch(() => catStore.window.alwaysOnTop, setAlwaysOnTop, { immediate: true })
 
 watch(() => generalStore.app.taskbarVisible, setTaskbarVisibility, { immediate: true })
 
+function isPetDragZone(zone: KurocatZone | undefined) {
+  return zone === 'head' || zone === 'body' || zone === 'keyboard'
+}
+
 function handlePointerDown(event: PointerEvent) {
   if (event.button !== 0) return
 
-  clearTimeout(dragResetTimer)
-  pointerStart = { x: event.screenX, y: event.screenY }
-  isDragging = false
+  suppressDragClick = false
+  const zone = kurocatScene.value?.zoneAt(event.clientX, event.clientY)
+  pointerStart = isPetDragZone(zone) ? { x: event.screenX, y: event.screenY } : undefined
 }
 
 function handlePointerMove(event: PointerEvent) {
-  if (!pointerStart || isDragging || (event.buttons & 1) === 0) return
+  if (kurocatScene.value && event.buttons === 0) {
+    const zone = kurocatScene.value.zoneAt(event.clientX, event.clientY)
+    pointerZone.value = zone
+    if (zone === 'head' || zone === 'body') kurocatScene.value.pet(zone, 220)
+  }
+
+  if (!pointerStart || (event.buttons & 1) === 0) return
 
   const distance = Math.hypot(event.screenX - pointerStart.x, event.screenY - pointerStart.y)
 
   if (distance < DRAG_THRESHOLD) return
 
-  isDragging = true
+  suppressDragClick = true
   pointerStart = undefined
-  void appWindow.startDragging()
+  kurocatScene.value?.startDrag()
+  void appWindow.startDragging().catch((error) => {
+    kurocatScene.value?.endDrag()
+    return logWindowError('start pet drag', error)
+  })
 }
 
-function handlePointerEnd() {
+function handlePointerEnd(event: PointerEvent) {
   pointerStart = undefined
-
-  // startDragging() can make Windows swallow the synthetic click that would
-  // normally clear this flag. Keep it through the current event turn so a
-  // real post-drag click is still suppressed, then release it automatically.
-  if (isDragging) dragResetTimer = setTimeout(() => isDragging = false, 0)
+  if (event.type === 'pointerup') kurocatScene.value?.endDrag()
 }
 
-function handlePetClick() {
-  if (isDragging) {
-    isDragging = false
+function handlePetClick(event: MouseEvent) {
+  // A native drag may deliver a click late or swallow it. The next press
+  // starts a fresh gesture either way.
+  if (suppressDragClick) return
+
+  const zone = kurocatScene.value?.zoneAt(event.clientX, event.clientY)
+  if (isPetDragZone(zone) || zone === 'mouse') {
+    void toggleStockPanel()
     return
   }
 
-  void toggleStockPanel()
+  void closeStockPanel('pet-click')
 }
 
 async function setCompactWindowSize() {
@@ -213,25 +217,31 @@ async function handleContextmenu(event: MouseEvent) {
     class="relative size-screen overflow-hidden children:(absolute size-full)"
     :style="{
       opacity: catStore.window.opacity / 100,
+      cursor: zoneCursors[pointerZone],
     }"
     @click.stop="handlePetClick"
     @contextmenu="handleContextmenu"
     @pointercancel="handlePointerEnd"
     @pointerdown="handlePointerDown"
+    @pointerleave="pointerZone = 'none'"
     @pointermove="handlePointerMove"
     @pointerup="handlePointerEnd"
   >
-    <CompactCat
-      :count="catStore.interactionCount"
-      :imported-skin="importedSkin"
-      :left-paw-down="leftPulse"
-      :mouse-left-down="mouseLeftDown"
-      :mouse-right-down="mouseRightDown"
-      :pressed-keys="pressedKeys"
-      :right-paw-down="rightPulse"
-      :skin="selectedSkin"
+    <div
+      v-if="selectedCat && selectedKeyboard"
       :style="compactPetStyle"
-      @menu="handleContextmenu"
-    />
+    >
+      <KuroCatScene
+        ref="kurocatScene"
+        :count-label="countLabel"
+        :frame-rate="catStore.window.frameRate"
+        :keyboard="selectedKeyboard"
+        :keyboard-marquee="catStore.keyboardMarquee"
+        :pixel-ratio="displayScaleFactor"
+        :skin="selectedCat.skin"
+        :visible="catStore.window.visible"
+        @toggle-panel="toggleStockPanel"
+      />
+    </div>
   </div>
 </template>

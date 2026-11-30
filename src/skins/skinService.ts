@@ -1,38 +1,26 @@
-import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { invoke } from '@tauri-apps/api/core'
 
-import { INVOKE_KEY } from '@/constants'
+import type { SkinKind } from '@/kurocat/catalog'
 
-export interface SkinLayout {
-  top: string
-  left: string
-  width: string
+import { parseSkin, skinExtension } from '@/kurocat/catalog'
+import { loadKurocat } from '@/kurocat/runtime'
+
+export function listSkinFiles() {
+  return invoke<{ id: string, raw: string }[]>('list_skins')
 }
 
-export interface ImportedSkin {
-  id: string
-  name: string
-  author: string
-  engine: 'layered-png-v1'
-  previewPath: string
-  leftIdlePath: string
-  leftPunchPath: string
-  rightIdlePath: string
-  rightPunchPath: string
-  layout: SkinLayout
+export async function importSkinFile(path: string, kind: SkinKind) {
+  const raw = await invoke<string>('read_skin_file', { sourcePath: path })
+  return installSkin(raw, kind)
 }
 
-export function skinAssetUrl(path: string) {
-  return convertFileSrc(path)
+export async function installSkin(raw: string, kind: SkinKind) {
+  const runtime = await loadKurocat()
+  const entry = parseSkin(runtime, '', kind, raw)
+  const id = await invoke<string>('install_skin', { extension: skinExtension(kind), raw: raw.replace(/^\uFEFF/, '') })
+  return { ...entry, id }
 }
 
-export async function listImportedSkins() {
-  return invoke<ImportedSkin[]>(INVOKE_KEY.LIST_IMPORTED_SKINS)
-}
-
-export async function importSkinPack(sourcePath: string) {
-  return invoke<ImportedSkin>(INVOKE_KEY.IMPORT_SKIN_PACK, { sourcePath })
-}
-
-export async function deleteImportedSkin(skinId: string) {
-  return invoke<void>(INVOKE_KEY.DELETE_IMPORTED_SKIN, { skinId })
+export function deleteSkin(id: string) {
+  return invoke<void>('delete_skin', { id })
 }

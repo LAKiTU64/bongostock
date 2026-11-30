@@ -12,12 +12,9 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import ProList from '@/components/pro-list/index.vue'
 import { INVOKE_KEY } from '@/constants'
 
-import { useGeneralText } from '../../messages'
-
-const text = useGeneralText()
 const permissions = ref([
-  { key: 'accessibilityPermission', hint: 'access', authorized: undefined as boolean | undefined, check: checkAccessibilityPermission },
-  { key: 'inputMonitoringPermission', hint: 'monitor', authorized: undefined as boolean | undefined, check: checkInputMonitoringPermission },
+  { key: 'accessibilityPermission', authorized: undefined as boolean | undefined, check: checkAccessibilityPermission },
+  { key: 'inputMonitoringPermission', authorized: undefined as boolean | undefined, check: checkInputMonitoringPermission },
 ])
 const errorMessage = ref('')
 let disposed = false
@@ -67,15 +64,7 @@ onUnmounted(() => {
       :key="item.key"
       class="settings-row"
     >
-      <div>
-        <span>{{ $t(`pages.preference.general.labels.${item.key}`) }}</span>
-        <p
-          v-if="item.authorized === false"
-          class="permission-hint"
-        >
-          {{ text(item.hint) }}
-        </p>
-      </div>
+      <span>{{ $t(`pages.preference.general.labels.${item.key}`) }}</span>
       <span
         v-if="item.authorized"
         class="permission-status"

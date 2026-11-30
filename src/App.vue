@@ -9,6 +9,7 @@ import { onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView } from 'vue-router'
 
+import type { SkinKind } from './kurocat/catalog'
 import type { MarketSettingsSnapshot } from './stores/market'
 
 import { useTauriListen } from './composables/useTauriListen'
@@ -38,7 +39,9 @@ const { isRestored, restoreState } = useWindowState()
 const { locale } = useI18n()
 
 onMounted(async () => {
-  await skinStore.init()
+  if (appWindow.label !== WINDOW_LABEL.STOCK_PANEL) {
+    await skinStore.refresh().catch(reason => error(`[skin] ${String(reason)}`))
+  }
   await appStore.$tauri.start()
   await appStore.init()
   await catStore.$tauri.start()
@@ -60,9 +63,11 @@ useTauriListen<MarketSettingsSnapshot>(LISTEN_KEY.MARKET_SETTINGS_CHANGED, ({ pa
   marketStore.replaceFromEvent(payload)
 })
 
-useTauriListen<string>(LISTEN_KEY.SKIN_CHANGED, async ({ payload }) => {
-  await skinStore.refresh()
-  catStore.skin = skinStore.resolveId(payload)
+useTauriListen<{ kind: SkinKind, id: string, libraryChanged?: boolean }>(LISTEN_KEY.SKIN_CHANGED, ({ payload }) => {
+  if (appWindow.label === WINDOW_LABEL.STOCK_PANEL) return
+  if (payload.kind === 'cat') catStore.catSkinId = payload.id
+  else catStore.keyboardSkinId = payload.id
+  if (payload.libraryChanged) void skinStore.refresh().catch(reason => error(`[skin] ${String(reason)}`))
 })
 
 watch(() => generalStore.appearance.language, (value) => {

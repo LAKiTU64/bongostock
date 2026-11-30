@@ -6,10 +6,7 @@ import { useGeneralStore } from '@/stores/general'
 const generalStore = useGeneralStore()
 const options = [
   { label: '简体中文', value: LANGUAGE.ZH_CN },
-  { label: '繁體中文', value: LANGUAGE.ZH_TW },
   { label: 'English', value: LANGUAGE.EN_US },
-  { label: 'Tiếng Việt', value: LANGUAGE.VI_VN },
-  { label: 'Português', value: LANGUAGE.PT_BR },
 ]
 </script>
 

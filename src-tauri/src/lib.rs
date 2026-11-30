@@ -13,17 +13,15 @@ fn set_shortcut_hid_keys(keys: Vec<String>, recording: bool) -> &'static str {
 
 use core::{
     device::{request_input_monitoring_access, set_mouse_move_enabled, start_device_listening},
-    gamepad::{start_gamepad_listing, stop_gamepad_listing},
     prevent_default, setup,
 };
 use tauri::{Manager, WindowEvent, generate_handler};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_custom_window::{MAIN_WINDOW_LABEL, MainWindowRequest, request_main_window};
 use utils::audio_output::{get_audio_output_state, init_audio_output, shutdown_audio_output};
-use utils::fs_extra::copy_dir;
 use utils::market::market_request;
 use utils::secret::{clear_gateway_token, load_gateway_token, save_gateway_token};
-use utils::skin::{delete_imported_skin, import_skin_pack, list_imported_skins};
+use utils::skin::{delete_skin, install_skin, list_skins, read_skin_file};
 
 #[tauri::command]
 fn open_macos_accessibility_settings() -> Result<(), String> {
@@ -53,17 +51,15 @@ pub fn run() {
         })
         .invoke_handler(generate_handler![
             get_audio_output_state,
-            copy_dir,
             market_request,
-            import_skin_pack,
-            list_imported_skins,
-            delete_imported_skin,
+            read_skin_file,
+            install_skin,
+            list_skins,
+            delete_skin,
             start_device_listening,
             request_input_monitoring_access,
             set_mouse_move_enabled,
             set_shortcut_hid_keys,
-            start_gamepad_listing,
-            stop_gamepad_listing,
             open_macos_accessibility_settings,
             save_gateway_token,
             load_gateway_token,
@@ -86,7 +82,6 @@ pub fn run() {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .timezone_strategy(tauri_plugin_log::TimezoneStrategy::UseLocal)
-                .filter(|metadata| !metadata.target().contains("gilrs"))
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(

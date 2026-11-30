@@ -101,33 +101,6 @@
           "exitApp": "退出应用"
         }
       },
-      "model": {
-        "title": "模型管理",
-        "labels": {
-          "deleteModel": "删除模型"
-        },
-        "hints": {
-          "deleteSuccess": "删除成功",
-          "deleteModel": "你确定要删除此模型吗？",
-          "importSuccess": "导入成功",
-          "clickOrDragToImport": "点击或拖动至此区域导入"
-        },
-        "tooltips": {
-          "createModel": "制作模型",
-          "convertModel": "转换模型",
-          "moreModels": "更多模型"
-        },
-        "behaviorModal": {
-          "title": "动作与表情",
-          "labels": {
-            "motion": "动作",
-            "expression": "表情",
-            "motionIndex": "动作{index}",
-            "motionGroupIndex": "动作组{index}",
-            "expressionIndex": "表情{index}"
-          }
-        }
-      },
       "shortcut": {
         "title": "快捷键",
         "labels": {
@@ -224,11 +197,158 @@
       "openSource": "开源地址"
     }
   },
-  "utils": {
-    "live2d": {
-      "hints": {
-        "notFound": "未找到模型主配置文件，请确认模型文件是否完整。"
-      }
+  "utils": {},
+  "pet": {
+    "counter": "{count} 次，打开或关闭浮窗"
+  },
+  "panelText": {
+    "common": {
+      "retry": "重试",
+      "loading": "加载中…",
+      "previousPage": "上一页",
+      "nextPage": "下一页"
+    },
+    "panel": {
+      "tabs": "浮窗功能",
+      "market": "行情",
+      "news": "资讯",
+      "videos": "刷视频",
+      "hide": "隐藏浮窗",
+      "plainPin": "当前：普通；点击切换为置顶（无操作时淡出）",
+      "dimmedPin": "当前：置顶（无操作时淡出）；点击切换为置顶且不透明",
+      "opaquePin": "当前：置顶且不透明；点击切换为普通",
+      "refreshMarket": "刷新行情",
+      "refreshDetails": "刷新该股票详细行情",
+      "refreshNews": "刷新资讯",
+      "refreshVideos": "换一批",
+      "watchlist": "自选分组",
+      "backToWatchlist": "返回自选列表",
+      "chartPeriod": "详细行情周期",
+      "intraday": "分时",
+      "fiveDay": "5日",
+      "daily": "日K",
+      "sourceTencent": "腾讯",
+      "sourceEastMoney": "东财",
+      "sourceSina": "新浪",
+      "loadingDetails": "正在加载详细行情…",
+      "intradayChart": "分时价格走势",
+      "dailyChart": "日K线",
+      "emptyChart": "暂无{period}数据",
+      "emptyWatchlist": "还没有自选股",
+      "addWatchlist": "请在偏好设置 → 行情中添加。",
+      "emptyGroup": "{group}暂无股票",
+      "addGroup": "可在偏好设置中添加到这个分组。",
+      "notFound": "未找到",
+      "waitingQuote": "等待行情",
+      "requestFailed": "行情不可用：{error}",
+      "networkError": "数据源连接失败，请检查网络代理设置",
+      "loadError": "数据加载失败",
+      "source": "当前数据源：{source}",
+      "candleValues": "开 {open}  高 {high}  低 {low}  收 {close}",
+      "priceValues": "价格 {price}  均价 {average}"
+    },
+    "video": {
+      "source": "视频来源",
+      "recommendations": "推荐",
+      "weekly": "每周必看",
+      "ranking": "排行",
+      "following": "关注",
+      "history": "历史",
+      "favorites": "收藏",
+      "folder": "收藏夹",
+      "popular": "热门",
+      "accountError": "账号状态暂不可用，请重试。",
+      "selectEpisode": "请先选择每周必看期数。",
+      "emptyFolder": "这个收藏夹暂无可显示的视频。",
+      "noFolders": "账号暂无自己创建的收藏夹。",
+      "emptyHistory": "云端账号暂无观看记录。",
+      "emptyFollowing": "关注的账号暂时没有可显示的视频。",
+      "emptyFeed": "暂时没有可显示的视频。",
+      "syncError": "账号进度暂未同步，请检查网络后继续播放。",
+      "login": "登录 B 站",
+      "issues": "每周必看期数",
+      "issue": "第 {number} 期",
+      "issueWithName": "第 {number} 期 · {name}",
+      "playTitle": "播放：{title}",
+      "views": "播放量 {count}",
+      "retryStatus": "重试：{status}",
+      "pager": "视频翻页",
+      "page": "第 {number} 页",
+      "loadingNext": "正在加载下一页",
+      "retryNext": "重试下一页",
+      "audioChanged": "音频输出已变化，已静音并暂停。请手动播放或开启声音。",
+      "noParts": "未获取到可播放的选集",
+      "missingPart": "上次观看的分 P 已不可用，已打开第一 P。",
+      "partsFailed": "选集加载失败",
+      "resume": "点击播放继续。",
+      "seekError": "未能恢复进度，可拖动进度条。",
+      "playbackFailed": "视频暂时无法播放，可重试或返回列表。",
+      "audioUnknown": "未能确认当前音频输出，保持静音。请再次点击开启声音。",
+      "backToPlayer": "返回播放器",
+      "backToList": "返回视频列表",
+      "loadingParts": "正在加载选集…",
+      "parts": "视频选集",
+      "controls": "播放控制",
+      "play": "播放",
+      "pause": "暂停",
+      "unmute": "开启声音",
+      "mute": "静音",
+      "speed": "播放倍速：{rate}倍，点击切换",
+      "progress": "播放进度"
+    },
+    "news": {
+      "oneDay": "1天",
+      "threeDays": "3天",
+      "sevenDays": "7天",
+      "allDays": "不限",
+      "tenResults": "10条",
+      "twentyResults": "20条",
+      "automatic": "自动",
+      "morning": "早报",
+      "noon": "午报",
+      "evening": "晚报",
+      "weekend": "周报",
+      "latest": "动态",
+      "announcements": "公告",
+      "reports": "研报",
+      "earnings": "业绩",
+      "risks": "风险",
+      "industry": "行业",
+      "overview": "综合",
+      "macro": "宏观",
+      "market": "市场",
+      "company": "公司",
+      "emptyGroup": "当前分组没有可检索的股票",
+      "unknownDate": "时间未知",
+      "back": "返回",
+      "noSummary": "暂无正文",
+      "original": "打开原文",
+      "scope": "资讯范围",
+      "wholeMarket": "全市场",
+      "briefing": "简报",
+      "security": "个股",
+      "topic": "检索主题",
+      "timeRange": "时间范围",
+      "depth": "召回深度",
+      "searching": "正在搜索",
+      "search": "搜索",
+      "searchCustom": "搜索（自定义：{query}；右键修改）",
+      "searchHint": "搜索；右键输入完整搜索词",
+      "queryPlaceholder": "输入完整搜索词",
+      "clearQuery": "清除完整搜索词",
+      "apply": "使用",
+      "groups": "股票分组",
+      "watchlist": "自选股票",
+      "dirty": "条件已变化，请点击搜索",
+      "query": "搜索词：{query}",
+      "resultCount": "显示 {count} 条",
+      "cached": "缓存",
+      "live": "实时",
+      "outOfRangeCount": "{count} 条超出时间范围",
+      "outOfRange": "超出范围",
+      "retrieving": "正在从服务端检索资讯…",
+      "initial": "选择条件后点击搜索",
+      "empty": "当前条件没有结果"
     }
   }
 }
