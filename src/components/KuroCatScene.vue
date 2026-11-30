@@ -405,7 +405,7 @@ onUnmounted(() => {
   box-sizing: border-box;
   min-width: calc(22px * var(--pet-scale, 1));
   padding: calc(1.7px * var(--pet-scale, 1)) calc(4.2px * var(--pet-scale, 1));
-  transform: translateY(-1px) rotate(var(--counter-rotation));
+  transform: translate(-1px, -2px) rotate(var(--counter-rotation));
   transform-origin: top right;
   border: 0;
   border-radius: 0 0 calc(3px * var(--pet-scale, 1)) calc(3px * var(--pet-scale, 1));

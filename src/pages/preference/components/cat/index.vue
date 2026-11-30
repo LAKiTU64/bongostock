@@ -302,7 +302,7 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
             />
           </ProListItem>
         </ProList>
-        <ProList>
+        <ProList :title="t('windowSettings')">
           <ProListItem
             v-for="effect in petAppearanceEffects"
             :key="effect"
