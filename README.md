@@ -2,7 +2,7 @@
 
 BongoStock 是 Windows 和 macOS 上的桌宠。它在本机记录键盘和鼠标操作，在一个可拖动的浮窗里提供自选行情、资讯和 B 站视频。桌宠和计数可离线使用，行情、资讯和视频通过 BongoStock Gateway 获取。
 
-源码版本 **1.3.0** · [下载安装包](https://github.com/LAKiTU64/bongostock/releases) · [更新日志](CHANGELOG.md)
+源码版本 **1.3.1** · [下载安装包](https://github.com/LAKiTU64/bongostock/releases) · [更新日志](CHANGELOG.md)
 
 ## 开始使用
 

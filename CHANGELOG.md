@@ -2,6 +2,10 @@
 
 本文件记录各版本的用户可见变化。安装包与发行日期见 [GitHub Releases](https://github.com/LAKiTU64/bongostock/releases)。
 
+## 1.3.1
+
+- 修复 macOS 用触控板点击桌宠时，浮窗偶尔打开后立刻消失的问题。未置顶的浮窗仍可通过点击外部或切换应用收起。
+
 ## 1.3.0
 
 ### 桌宠与皮肤

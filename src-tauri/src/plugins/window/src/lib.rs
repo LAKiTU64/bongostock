@@ -9,6 +9,8 @@ mod display_changes;
 mod hidden_panel;
 mod page_gesture;
 #[cfg(target_os = "macos")]
+mod panel_dismiss;
+#[cfg(target_os = "macos")]
 mod panel_hover;
 
 pub use commands::*;
@@ -44,8 +46,14 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .on_event(|app, event| {
             #[cfg(target_os = "macos")]
             match event {
-                tauri::RunEvent::Ready => display_changes::observe(app),
-                tauri::RunEvent::Exit => display_changes::stop(),
+                tauri::RunEvent::Ready => {
+                    display_changes::observe(app);
+                    panel_dismiss::observe(app);
+                }
+                tauri::RunEvent::Exit => {
+                    panel_dismiss::stop();
+                    display_changes::stop();
+                }
                 _ => {}
             }
             if let tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = event {

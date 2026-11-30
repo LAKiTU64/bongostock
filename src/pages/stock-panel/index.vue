@@ -20,6 +20,7 @@ import { installPanelRecovery, logWindowError, recoveringPanel } from '@/plugins
 import { useMarketStore } from '@/stores/market'
 import { useWatchlistStore } from '@/stores/watchlist'
 import { resolvePanelTheme } from '@/utils/panelColors'
+import { isMac } from '@/utils/platform'
 import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlacement'
 
 import FunPanel from './FunPanel.vue'
@@ -85,7 +86,7 @@ let unlistenRecovery: (() => void) | undefined
 let retainedStateUntil = 0
 const panelLifecycle = ref<'active' | 'reclaimed' | 'retained' | 'hidden'>('reclaimed')
 const hiddenForPlayback = computed(() => panelLifecycle.value === 'hidden')
-let focusRevision = 0
+let dismissRevision = 0
 let closeInProgress = false
 
 const DRAG_THRESHOLD = 4
@@ -239,6 +240,8 @@ useTauriListen('stock-panel-pointer-activity', () => {
   if (panelLifecycle.value === 'active' && !closeInProgress) resetIdleFade()
 })
 
+useTauriListen('stock-panel-dismiss-unpinned', dismissUnpinnedPanel)
+
 useTauriListen<StockPanelCloseReason>(LISTEN_KEY.CLOSE_STOCK_PANEL, ({ payload }) => {
   if (payload === 'boss') {
     funPanelRef.value?.pause()
@@ -246,7 +249,7 @@ useTauriListen<StockPanelCloseReason>(LISTEN_KEY.CLOSE_STOCK_PANEL, ({ payload }
   } else if (payload === 'blur') {
     scheduleFocusCheck()
   } else if (payload === 'pet-click') {
-    dismissPanelForPetClick()
+    dismissUnpinnedPanel()
   } else {
     void closePanel(payload === 'retain')
   }
@@ -288,19 +291,21 @@ function canDismissUnpinnedPanel() {
     && !isPinned.value && !recoveringPanel.value && !closeInProgress
 }
 
-function dismissPanelForPetClick() {
-  if (!canDismissUnpinnedPanel()) return
+function dismissUnpinnedPanel() {
+  const revision = dismissRevision
   void windowPositionQueue(async () => {
-    if (canDismissUnpinnedPanel()) await performClosePanel(true)
-  }).catch(error => logWindowError('close stock panel after pet click', error))
+    if (revision === dismissRevision && canDismissUnpinnedPanel()) await performClosePanel(true)
+  }).catch(error => logWindowError('dismiss unpinned stock panel', error))
 }
 
-// Native show/focus requests can resolve before the key-window handoff settles.
-// Recheck once after every reveal (including a retained player) and on blur.
+// Recheck focus after reveal and blur on platforms that use it for dismissal.
 function scheduleFocusCheck() {
+  // On macOS the nonactivating pet and floating panel can both lack key
+  // status during a click. AppKit reports outside input separately.
+  if (isMac) return
   clearTimeout(focusCheckTimer)
-  const revision = ++focusRevision
-  const eligible = () => revision === focusRevision && canDismissUnpinnedPanel()
+  const revision = ++dismissRevision
+  const eligible = () => revision === dismissRevision && canDismissUnpinnedPanel()
 
   if (!eligible()) return
   focusCheckTimer = setTimeout(() => {
@@ -318,14 +323,16 @@ function scheduleFocusCheck() {
 }
 
 onMounted(async () => {
-  unlistenFocus = await appWindow.onFocusChanged(({ payload: focused }) => {
-    if (focused) {
-      focusRevision += 1
-      clearTimeout(focusCheckTimer)
-    } else {
-      scheduleFocusCheck()
-    }
-  })
+  if (!isMac) {
+    unlistenFocus = await appWindow.onFocusChanged(({ payload: focused }) => {
+      if (focused) {
+        dismissRevision += 1
+        clearTimeout(focusCheckTimer)
+      } else {
+        scheduleFocusCheck()
+      }
+    })
+  }
   unlistenClose = await appWindow.onCloseRequested(() => {
     void closePanel(false)
   })
@@ -341,7 +348,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  focusRevision += 1
+  dismissRevision += 1
   clearTimeout(focusCheckTimer)
   unlistenShow?.()
   clearTimeout(idleFadeTimer)
@@ -670,7 +677,7 @@ function handleRefresh() {
 function hidePanel() {
   return windowPositionQueue(async () => {
     if (recoveringPanel.value || panelLifecycle.value !== 'active') return
-    focusRevision += 1
+    dismissRevision += 1
     panelLifecycle.value = 'hidden'
     resetIdleFade()
     stopAutoRefresh()
@@ -704,7 +711,7 @@ function closePanel(retainState: boolean) {
 async function performClosePanel(retainState: boolean) {
   if (closeInProgress || !canClosePanel(retainState)) return
 
-  focusRevision += 1
+  dismissRevision += 1
   closeInProgress = true
   clearTimeout(idleFadeTimer)
   idleFadeTimer = undefined
