@@ -188,6 +188,44 @@ test('presentation pages contain two cards, clamp both ends and leave the last s
   assert.equal(await pager.move(-1), true)
 })
 
+test('resizing keeps the anchored card through successive reflows and source changes', async () => {
+  const pager = setup(async () => ({ items: items(1, 49), hasMore: false }))
+  await pager.select('rcmd')
+  await pager.move(11)
+  await pager.select('rank')
+  await pager.move(4)
+  for (const capacity of [5, 12, 8, 4, 2]) {
+    pager.setPageSize(capacity)
+    for (const [source, expected] of [['rcmd', '23'], ['rank', '9']] as const) {
+      const cards = visibleVideoItems(pager.snapshot(source))
+      assert.ok(cards.some(item => item.id === expected))
+      assert.equal(cards.length, capacity)
+    }
+  }
+})
+
+test('resizing during an uncached next page fills the larger grid and cancels the old turn', async () => {
+  const pending = deferred<VideoBatch>()
+  const calls: number[] = []
+  const pager = setup(async (_source, page) => {
+    calls.push(page)
+    if (page === 2) return pending.promise
+    return { items: items((page - 1) * 2 + 1, 2), hasMore: page < 6 }
+  })
+  await pager.ensure()
+  const move = pager.move(1)
+  await flush()
+  pager.setPageSize(10)
+  pending.resolve({ items: items(3, 2), hasMore: true })
+  assert.equal(await move, false)
+  await pager.ensure()
+  assert.deepEqual(calls, [1, 2, 3, 4, 5])
+  assert.equal(pager.snapshot().page, 0)
+  assert.equal(visibleVideoItems(pager.snapshot()).length, 10)
+  assert.equal(await pager.move(1), true)
+  assert.deepEqual(visibleVideoItems(pager.snapshot()).map(item => item.id), ['11', '12'])
+})
+
 test('multi-page moves commit cached pages synchronously and clamp extreme distances at both ends', async () => {
   let changes = 0
   const pager = createFeedPager({

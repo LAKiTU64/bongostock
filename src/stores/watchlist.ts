@@ -1,12 +1,12 @@
-import { emit } from '@tauri-apps/api/event'
 import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, shallowRef, toRefs, watch } from 'vue'
 
 import type { PanelAppearanceSettings } from '@/utils/panelColors'
 
-import { LISTEN_KEY } from '@/constants'
 import { DEFAULT_WATCHLIST } from '@/market/defaults'
+import { localWatchlistKey } from '@/market/watchlistProfile'
+import { useMarketStore } from '@/stores/market'
 import { normalizePanelAppearance } from '@/utils/panelColors'
 
 export interface WatchlistGroup {
@@ -80,10 +80,6 @@ function sanitizePanelSettings(values: Partial<StockPanelSettings> & { accentCol
   }
 }
 
-function cloneGroups(values: readonly WatchlistGroup[]) {
-  return values.map(group => ({ ...group, codes: [...group.codes] }))
-}
-
 function sanitizeGroups(values: readonly WatchlistGroup[]) {
   const seenCodes = new Set<string>()
   const seenIds = new Set<string>()
@@ -121,10 +117,14 @@ export function isValidCode(value: string) {
   return CODE_PATTERN.test(normalizeCode(value))
 }
 
-export const useWatchlistStore = defineStore('watchlist', () => {
-  // Keep this field for migration from the original ungrouped persisted state.
-  const codes = ref<string[]>([...DEFAULT_WATCHLIST])
-  const groups = ref<WatchlistGroup[]>([])
+function initialData() {
+  return { codes: [] as string[], groups: [] as WatchlistGroup[], lastSyncedAt: 0, dirty: false }
+}
+
+// The existing file stays attached to the connection used at upgrade. Window
+// appearance remains device-wide regardless of which watchlist is selected.
+const useDeviceWatchlist = defineStore('watchlist', () => {
+  const initialScope = ref('')
   const panel = reactive<StockPanelSettings>({
     theme: 'cream',
     customPalette: null,
@@ -133,45 +133,85 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     hiddenRetentionMinutes: DEFAULT_HIDDEN_RETENTION_MINUTES,
     stateRetentionSeconds: 30,
   })
-  // 云同步状态：lastSyncedAt 为上次与云端对齐的服务器时间戳，dirty 表示本地有未推送的变更。
-  const lastSyncedAt = ref(0)
-  const dirty = ref(false)
+  return { initialScope, panel, ...toRefs(reactive({ ...initialData(), codes: [...DEFAULT_WATCHLIST] as string[] })) }
+})
+
+export const useWatchlistStore = defineStore('activeWatchlist', () => {
+  const device = useDeviceWatchlist()
+  const market = useMarketStore()
+  const panel = device.panel
+  const scope = ref('')
+  const active = shallowRef<ReturnType<typeof initialData>>(initialData())
+  const groups = computed(() => active.value.groups)
+  const codes = computed(() => active.value.codes)
+  const dirty = computed(() => active.value.dirty)
+  const lastSyncedAt = computed(() => active.value.lastSyncedAt)
   const totalCodes = computed(() => codes.value.length)
+  const profiles = new Map<string, Promise<ReturnType<typeof initialData>>>()
+  let revision = 0
+
+  async function selectProfile(address: string, token: string) {
+    const request = ++revision
+    scope.value = ''
+    active.value = initialData()
+    const key = await localWatchlistKey(address, token)
+    if (request !== revision) return
+    if (!device.initialScope) device.initialScope = key
+    if (key === device.initialScope) {
+      active.value = device
+    } else {
+      // A second selection can arrive while Tauri is loading the same file.
+      let pending = profiles.get(key)
+      if (!pending) {
+        const stored = defineStore(`watchlist-${key}`, { state: initialData })()
+        pending = stored.$tauri.start().then(() => stored)
+        profiles.set(key, pending)
+      }
+      const profile = await pending
+      if (request !== revision) return
+      active.value = profile
+    }
+    initializeGroups()
+    scope.value = key
+  }
+
+  async function start() {
+    await device.$tauri.start()
+    Object.assign(panel, sanitizePanelSettings(panel))
+    if ('accentColor' in panel) Object.assign(panel, { accentColor: null })
+    let selected = Promise.resolve()
+    watch([() => market.external.baseUrl, () => market.bearerToken.trim()], ([url, token]) => {
+      selected = selectProfile(url, token)
+    }, { flush: 'sync', immediate: true })
+    await selected
+  }
 
   // 去重后的证券集合：同一只证券分在多个分组时只请求一次，也只占一个名额。
   function syncCodes() {
-    codes.value = [...new Set(groups.value.flatMap(group => group.codes))]
+    active.value.codes = [...new Set(groups.value.flatMap(group => group.codes))]
   }
 
-  /**
-   * 更新自选分组。notify 控制是否广播 WATCHLIST_CHANGED（行情面板刷新）；
-   * markDirty 控制是否标记"有待推送的本地变更"——用户操作应标记，
-   * 同步拉取/初始化/事件回放不应标记（避免拉取→推送死循环）。
-   */
-  function setGroups(values: readonly WatchlistGroup[], notify = true, markDirty = true) {
-    groups.value = sanitizeGroups(values)
+  function setGroups(values: readonly WatchlistGroup[], markDirty = true) {
+    active.value.groups = sanitizeGroups(values)
     syncCodes()
 
-    if (markDirty) dirty.value = true
-    if (notify) void emit(LISTEN_KEY.WATCHLIST_CHANGED, cloneGroups(groups.value))
+    if (markDirty) active.value.dirty = true
   }
 
-  function init() {
-    Object.assign(panel, sanitizePanelSettings(panel))
-    if ('accentColor' in panel) Object.assign(panel, { accentColor: null })
+  function initializeGroups() {
     const hydratedGroups = sanitizeGroups(groups.value)
 
     if (hydratedGroups.length > 0) {
-      setGroups(hydratedGroups, false, false)
+      setGroups(hydratedGroups, false)
       return
     }
 
     const legacyCodes = [...new Set(codes.value.map(normalizeCode).filter(isValidCode))]
       .slice(0, MAX_WATCHLIST_SIZE)
 
-    const initialCodes = legacyCodes.length > 0 ? legacyCodes : [...DEFAULT_WATCHLIST]
-
-    setGroups([{ id: 'default', name: DEFAULT_GROUP_NAME, codes: initialCodes }], false, false)
+    if (legacyCodes.length) {
+      setGroups([{ id: 'default', name: DEFAULT_GROUP_NAME, codes: legacyCodes }], false)
+    }
   }
 
   function addGroup(value: string) {
@@ -254,27 +294,14 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     setGroups(next)
   }
 
-  function replaceFromEvent(values: readonly WatchlistGroup[] | readonly string[]) {
-    if (values.length > 0 && typeof values[0] === 'string') {
-      setGroups([{
-        id: 'default',
-        name: DEFAULT_GROUP_NAME,
-        codes: values as readonly string[] as string[],
-      }], false, false)
-      return
-    }
-
-    setGroups(values as readonly WatchlistGroup[], false, false)
-  }
-
   function updatePanelSettings(values: Partial<StockPanelSettings>) {
     Object.assign(panel, sanitizePanelSettings({ ...panel, ...values }))
   }
 
   /** 记录与云端对齐的时间戳并清除待推送标记（由同步逻辑调用）。 */
-  function markSynced(updatedAt: number) {
-    lastSyncedAt.value = updatedAt
-    dirty.value = false
+  function markSynced(updatedAt: number, clearDirty = true) {
+    active.value.lastSyncedAt = updatedAt
+    if (clearDirty) active.value.dirty = false
   }
 
   return {
@@ -284,7 +311,8 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     totalCodes,
     lastSyncedAt,
     dirty,
-    init,
+    scope,
+    start,
     addGroup,
     renameGroup,
     removeGroup,
@@ -292,9 +320,8 @@ export const useWatchlistStore = defineStore('watchlist', () => {
     removeCode,
     moveCode,
     moveGroup,
-    replaceFromEvent,
     updatePanelSettings,
     setGroups,
     markSynced,
   }
-})
+}, { tauri: { autoStart: false, save: false, sync: false } })

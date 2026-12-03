@@ -172,7 +172,7 @@ watch(
 )
 
 function hasGateway() {
-  if (market.external.baseUrl && market.bearerToken.trim()) return true
+  if (watchlist.scope && market.external.baseUrl && market.bearerToken.trim()) return true
   message.warning(t('gateway'))
   return false
 }
@@ -206,9 +206,12 @@ const differences = computed(() => {
 })
 
 watch([() => market.external.baseUrl, () => market.bearerToken], () => {
+  searchRevision++
+  query.value = ''
+  candidates.value = []
   syncOpen.value = false
   cloud.value = undefined
-})
+}, { flush: 'sync' })
 
 async function openSync(value: SyncDirection) {
   if (syncBusy.value || !hasGateway()) return
@@ -235,10 +238,11 @@ async function openSync(value: SyncDirection) {
 
 async function confirmSync() {
   if (!cloud.value || syncBusy.value) return
+  const scope = watchlist.scope
   syncBusy.value = true
   try {
     if (direction.value === 'pull') {
-      watchlist.setGroups(cloud.value.groups, true, false)
+      watchlist.setGroups(cloud.value.groups, false)
       watchlist.markSynced(cloud.value.updatedAt)
       resumeWatchlistSync()
     } else {
@@ -247,6 +251,7 @@ async function confirmSync() {
     syncOpen.value = false
     message.success(t('synced'))
   } catch (error) {
+    if (scope !== watchlist.scope) return
     if (error instanceof WatchlistConflictError) {
       cloud.value = error.cloudState
       message.warning(t('conflict'))
@@ -260,7 +265,10 @@ async function confirmSync() {
 </script>
 
 <template>
-  <div class="market">
+  <div
+    class="market"
+    :inert="!watchlist.scope"
+  >
     <section class="settings-group sync">
       <div class="settings-row sync-row">
         <h2>{{ t('sync') }}</h2>

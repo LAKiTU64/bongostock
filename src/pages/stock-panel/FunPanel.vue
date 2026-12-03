@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -18,7 +18,7 @@ import { cloudHistoryItems, samePlaybackContext } from '@/market/biliHistory'
 import { createBiliHistorySession } from '@/market/biliHistorySession'
 import { fetchBiliFavoriteFolders, fetchBiliFavoriteVideos, fetchBiliHistory, fetchBiliStatus, reportBiliProgress } from '@/market/biliService'
 import { createFeedPager, favoriteCacheKey, hasCachedNext, isFavoriteCacheKey, isWeeklyCacheKey, visibleVideoItems, weeklyCacheKey } from '@/market/feedPager'
-import { playCountLabel } from '@/market/feedPresentation'
+import { fitVideoGrid, playCountLabel } from '@/market/feedPresentation'
 import { FEED_SOURCES, fetchFeeds, fetchWeeklyIssues } from '@/market/feedService'
 import { captureGatewayConnection } from '@/market/gatewayRequest'
 import { createPageGesture, wheelDirection } from '@/market/pageGesture'
@@ -179,6 +179,14 @@ function turnPage(direction: PageDirection) {
 }
 
 const pageViewport = ref<HTMLElement>()
+const grid = shallowRef({ columns: 2, rows: 1, compact: false })
+useResizeObserver(pageViewport, ([entry]) => {
+  if (!entry) return
+  const { width, height } = entry.contentRect
+  if (width <= 0 || height <= 0) return
+  grid.value = fitVideoGrid(width, height)
+  pager.setPageSize(grid.value.columns * grid.value.rows)
+})
 const nativeScroll = useNativePageScroll({
   viewport: pageViewport,
   enabled: () => !playing.value && Boolean(displayItems.value.length) && !accountState.value.checking,
@@ -421,6 +429,8 @@ defineExpose({ refresh, pause: stop })
             v-if="displayItems.length"
             :key="`${cacheKey}:${pageState.page}`"
             class="grid"
+            :class="{ compact: grid.compact }"
+            :style="{ '--columns': grid.columns }"
           >
             <div
               v-for="item in displayItems"
@@ -657,8 +667,9 @@ button:focus-visible {
 .grid {
   display: grid;
   height: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 6px;
 }
 
@@ -671,7 +682,6 @@ button:focus-visible {
   display: flex;
   box-sizing: border-box;
   width: 100%;
-  height: 100%;
   min-width: 0;
   overflow: hidden;
   flex-direction: column;
@@ -768,6 +778,11 @@ button:focus-visible {
   line-height: 14px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.compact .title {
+  height: 14px;
+  -webkit-line-clamp: 1;
 }
 
 .author {

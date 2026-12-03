@@ -11,9 +11,10 @@ import { WINDOW_LABEL } from '@/constants'
 import { i18n } from '@/locales/i18n'
 import { useAppStore } from '@/stores/app'
 import { useCatStore } from '@/stores/cat'
+import { fitPanelSize, panelScreen, panelSizeOnDesktop } from '@/utils/panelWindow'
 import { isMac } from '@/utils/platform'
 import { placePair } from '@/utils/windowGeometry'
-import { coordinateSpace, desktopGeometry, ensureWindowOnScreen, placeWindow, readWindowRect, recoveryScreen, saveWindowRect, windowPositionQueue } from '@/utils/windowPlacement'
+import { desktopGeometry, ensureWindowOnScreen, moveWindow, placeWindow, readWindowRect, recoveryScreen, saveWindowRect, windowPositionQueue } from '@/utils/windowPlacement'
 import { recoverWindowPlacement } from '@/utils/windowRecoveryFlow'
 
 import { showWindow } from './window'
@@ -113,7 +114,11 @@ export async function installPanelRecovery() {
           }
           if (payload.phase === 'finish' && payload.target && payload.area) {
             await recoverWindowPlacement({
-              place: (target, area) => placeWindow(panel, target, area),
+              place: async (target, area) => {
+                await moveWindow(panel, target)
+                await fitPanelSize(panel, await panelScreen(panel), true)
+                return placeWindow(panel, target, area)
+              },
               // Never dispatch SHOW_WINDOW: it resets mode/pin/retained state.
               show: () => showWindow(),
               verify: async () => {
@@ -207,10 +212,7 @@ async function recoverDesktopWindows() {
       if (await pet.isMinimized()) await pet.unminimize()
       const petRect = await readWindowRect(pet)
       // Absent panel is only used to reserve space; never create or show it.
-      const pair = placePair(petRect, {
-        width: 296 * (coordinateSpace === 'macos-logical' ? 1 : screen.scale),
-        height: 225 * (coordinateSpace === 'macos-logical' ? 1 : screen.scale),
-      }, screen.work)
+      const pair = placePair(petRect, panelSizeOnDesktop(screen), screen.work)
       await recoverWindowPlacement({
         place: (target, area) => placeWindow(pet, target, area),
         show: () => revealPet(pet),

@@ -12,6 +12,8 @@ mod page_gesture;
 mod panel_dismiss;
 #[cfg(target_os = "macos")]
 mod panel_hover;
+#[cfg(target_os = "macos")]
+mod panel_resize;
 
 pub use commands::*;
 
@@ -38,6 +40,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .on_webview_ready(|_webview| {
             #[cfg(target_os = "macos")]
             if _webview.label() == commands::STOCK_PANEL_WINDOW_LABEL {
+                if let Err(error) = panel_resize::install(&_webview) {
+                    eprintln!("could not install stock panel corner resizing: {error}");
+                }
                 if let Err(error) = panel_hover::install(&_webview) {
                     eprintln!("could not install stock panel pointer tracking: {error}");
                 }
@@ -60,7 +65,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
                 if label == commands::STOCK_PANEL_WINDOW_LABEL {
                     app.state::<hidden_panel::HiddenPanel>().did_destroy();
                     #[cfg(target_os = "macos")]
-                    page_gesture::macos::clear();
+                    {
+                        page_gesture::macos::clear();
+                        panel_resize::stop();
+                    }
                 } else if label == commands::PREFERENCE_WINDOW_LABEL {
                     app.state::<hidden_panel::HiddenPanel>().did_destroy();
                 }

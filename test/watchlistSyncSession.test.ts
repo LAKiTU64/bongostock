@@ -278,3 +278,26 @@ test('pulls are single flight and empty cloud migrates local data without cleari
   assert.deepEqual(state.groups, groups())
   assert.equal(state.lastSyncedAt, 200)
 })
+
+test('queued sync captures its connection before starting a network request', async () => {
+  for (const method of ['pull', 'push', 'confirmPush'] as const) {
+    const { state, reads, writes, session } = setup()
+    state.dirty = method !== 'pull'
+    const queued = method === 'confirmPush' ? session.confirmPush(100) : session[method]()
+    state.scope = 'connection-b'
+    if (method === 'confirmPush') await assert.rejects(queued)
+    else assert.equal(await queued, false)
+    assert.equal(reads.length, 0)
+    assert.equal(writes.length, 0)
+  }
+})
+
+test('a deliberately emptied cloud list clears the local copy', async () => {
+  const { state, session, reads, writes } = setup()
+  const operation = session.pull()
+  await flush()
+  reads[0]!.resolve({ groups: [], updatedAt: 101 })
+  assert.equal(await operation, true)
+  assert.deepEqual(state.groups, [])
+  assert.equal(writes.length, 0)
+})

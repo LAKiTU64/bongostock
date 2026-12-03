@@ -6,7 +6,6 @@ export const LISTEN_KEY = {
   HIDE_WINDOW: 'hide-window',
   CLOSE_STOCK_PANEL: 'close-stock-panel',
   DEVICE_CHANGED: 'device-changed',
-  WATCHLIST_CHANGED: 'watchlist-changed',
   STOCK_PANEL_SETTINGS_CHANGED: 'stock-panel-settings-changed',
   MARKET_SETTINGS_CHANGED: 'market-settings-changed',
   BILI_SESSION_CHANGED: 'bili-session-changed',

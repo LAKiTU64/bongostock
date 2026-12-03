@@ -291,115 +291,122 @@ function handleListPointerEnd(event: PointerEvent) {
     </article>
 
     <template v-else>
-      <div class="filter-row">
-        <nav
-          :aria-label="t('panelText.news.scope')"
-          class="scope-tabs"
-        >
-          <button
-            v-for="item in ([['market', t('panelText.news.wholeMarket')], ['briefing', t('panelText.news.briefing')], ['security', t('panelText.news.security')]] as const)"
-            :key="item[0]"
-            :class="{ active: newsStore.scope === item[0] }"
-            type="button"
-            @click.stop="setScope(item[0])"
-          >
-            {{ item[1] }}
-          </button>
-        </nav>
-        <NewsFilterSelect
-          v-model="activePreset"
-          class="preset-select"
-          :label="t('panelText.news.topic')"
-          :options="presetOptions"
-        />
-        <NewsFilterSelect
-          v-model="newsStore.timeRange"
-          align-end
-          class="time-range-select"
-          :label="t('panelText.news.timeRange')"
-          :options="timeRangeOptions"
-        />
-        <NewsFilterSelect
-          v-model="newsStore.depth"
-          align-end
-          class="depth-select"
-          :label="t('panelText.news.depth')"
-          :options="depthOptions"
-        />
-        <button
-          :aria-label="loading ? t('panelText.news.searching') : t('panelText.news.search')"
-          class="search-button"
-          :class="{ 'has-query': query }"
-          :disabled="loading"
-          :title="query ? t('panelText.news.searchCustom', { query }) : t('panelText.news.searchHint')"
-          type="button"
-          @click.stop="search"
-          @contextmenu.prevent.stop="openCustomQuery"
-          @pointerdown.stop
-        >
-          <span v-if="loading">…</span>
-          <svg
-            v-else
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-          >
-            <circle
-              cx="10.5"
-              cy="10.5"
-              r="5.5"
-            />
-            <path d="m15 15 4.5 4.5" />
-          </svg>
-        </button>
-      </div>
-
-      <form
-        v-if="showCustomQuery"
-        class="context-popover custom-query-popover"
-        @submit.prevent="applyCustomQuery"
-      >
-        <input
-          v-model="query"
-          autofocus
-          :placeholder="t('panelText.news.queryPlaceholder')"
-          @input="dirty = true"
-          @pointerdown.stop
-        >
-        <button
-          v-if="query"
-          :title="t('panelText.news.clearQuery')"
-          type="button"
-          @click.stop="clearCustomQuery"
-        >
-          ×
-        </button>
-        <button
-          class="apply-button"
-          type="submit"
-        >
-          {{ t('panelText.news.apply') }}
-        </button>
-      </form>
-
       <div
-        v-else-if="newsStore.scope === 'security' && showSecurityContext"
-        class="context-popover security-context"
+        class="news-filters"
+        :lang="locale"
       >
-        <NewsFilterSelect
-          class="group-select"
-          :label="t('panelText.news.groups')"
-          :model-value="activeGroup?.id ?? ''"
-          :options="groupChoices"
-          @update:model-value="handleGroupChange"
-        />
-        <NewsFilterSelect
-          v-model="securityCode"
-          align-end
-          class="security-select"
-          :label="t('panelText.news.watchlist')"
-          :options="securityChoices"
-          @update:model-value="emit('activity')"
-        />
+        <div class="filter-row news-toolbar">
+          <nav
+            :aria-label="t('panelText.news.scope')"
+            class="scope-tabs"
+          >
+            <button
+              v-for="item in ([['market', t('panelText.news.wholeMarket')], ['briefing', t('panelText.news.briefing')], ['security', t('panelText.news.security')]] as const)"
+              :key="item[0]"
+              :class="{ active: newsStore.scope === item[0] }"
+              type="button"
+              @click.stop="setScope(item[0])"
+            >
+              {{ item[1] }}
+            </button>
+          </nav>
+          <div class="filter-controls">
+            <NewsFilterSelect
+              v-model="activePreset"
+              class="preset-select"
+              :label="t('panelText.news.topic')"
+              :options="presetOptions"
+            />
+            <NewsFilterSelect
+              v-model="newsStore.timeRange"
+              align-end
+              class="time-range-select"
+              :label="t('panelText.news.timeRange')"
+              :options="timeRangeOptions"
+            />
+            <NewsFilterSelect
+              v-model="newsStore.depth"
+              align-end
+              class="depth-select"
+              :label="t('panelText.news.depth')"
+              :options="depthOptions"
+            />
+            <button
+              :aria-label="loading ? t('panelText.news.searching') : t('panelText.news.search')"
+              class="search-button"
+              :class="{ 'has-query': query }"
+              :disabled="loading"
+              :title="query ? t('panelText.news.searchCustom', { query }) : t('panelText.news.searchHint')"
+              type="button"
+              @click.stop="search"
+              @contextmenu.prevent.stop="openCustomQuery"
+              @pointerdown.stop
+            >
+              <span v-if="loading">…</span>
+              <svg
+                v-else
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  cx="10.5"
+                  cy="10.5"
+                  r="5.5"
+                />
+                <path d="m15 15 4.5 4.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <form
+          v-if="showCustomQuery"
+          class="context-popover custom-query-popover"
+          @submit.prevent="applyCustomQuery"
+        >
+          <input
+            v-model="query"
+            autofocus
+            :placeholder="t('panelText.news.queryPlaceholder')"
+            @input="dirty = true"
+            @pointerdown.stop
+          >
+          <button
+            v-if="query"
+            :title="t('panelText.news.clearQuery')"
+            type="button"
+            @click.stop="clearCustomQuery"
+          >
+            ×
+          </button>
+          <button
+            class="apply-button"
+            type="submit"
+          >
+            {{ t('panelText.news.apply') }}
+          </button>
+        </form>
+
+        <div
+          v-else-if="newsStore.scope === 'security' && showSecurityContext"
+          class="context-popover security-context"
+        >
+          <NewsFilterSelect
+            class="group-select"
+            :label="t('panelText.news.groups')"
+            :model-value="activeGroup?.id ?? ''"
+            :options="groupChoices"
+            @update:model-value="handleGroupChange"
+          />
+          <NewsFilterSelect
+            v-model="securityCode"
+            align-end
+            class="security-select"
+            :label="t('panelText.news.watchlist')"
+            :options="securityChoices"
+            @update:model-value="emit('activity')"
+          />
+        </div>
       </div>
 
       <div
@@ -496,10 +503,32 @@ function handleListPointerEnd(event: PointerEvent) {
   gap: var(--tab-gap);
   border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
 }
-.filter-row:not(.detail-toolbar) {
+.news-filters {
+  position: relative;
+  flex: none;
+}
+.news-toolbar {
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: 3px;
+}
+.filter-controls {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) 40px 44px 24px;
-  padding-right: 2px;
+  min-width: 0;
+  max-width: 246px;
+  flex: 1 1 162px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 24px;
+  gap: var(--tab-gap);
+  margin-inline-start: auto;
+}
+.news-filters:lang(en) .filter-controls {
+  flex-basis: 246px;
+}
+@media (max-width: 430px) {
+  .news-filters:lang(en) .filter-controls {
+    max-width: none;
+  }
 }
 .scope-tabs {
   display: flex;
@@ -603,7 +632,7 @@ function handleListPointerEnd(event: PointerEvent) {
 .context-popover {
   position: absolute;
   z-index: 4;
-  top: 29px;
+  top: calc(100% + 3px);
   right: 0;
   left: 0;
   box-sizing: border-box;
@@ -760,6 +789,11 @@ function handleListPointerEnd(event: PointerEvent) {
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+.news-detail h2,
+.news-detail .detail-content {
+  width: min(calc(100% - 10px), 560px);
+  margin-inline: auto;
 }
 .detail-actions {
   display: flex;

@@ -2,8 +2,8 @@ export default {
   'zh-CN': {
     account: 'B 站账号',
     status: '登录状态',
-    shared: '连接同一网关的客户端共用此账号。',
-    sharedLogout: '退出后，连接同一网关的其他客户端也会退出此账号。',
+    shared: '同一网关下，使用相同 token 的设备共用此账号。',
+    sharedLogout: '使用此网关和 token 的其他设备也会退出此账号。',
     checking: '正在查询…',
     logged: '已登录',
     guest: '未登录',
@@ -21,8 +21,8 @@ export default {
   'en-US': {
     account: 'Bilibili account',
     status: 'Sign-in status',
-    shared: 'Clients connected to the same gateway share this account.',
-    sharedLogout: 'This will sign out every client connected to this gateway.',
+    shared: 'Devices using the same token on this gateway share this account.',
+    sharedLogout: 'This will sign out other devices using this token on this gateway.',
     checking: 'Checking…',
     logged: 'Signed in',
     guest: 'Signed out',

@@ -9,3 +9,17 @@ export function playCountLabel(item: Pick<FeedItem, 'source' | 'stat'>): string 
   if (!Number.isFinite(count) || count < 0) return undefined
   return count < 10_000 ? String(Math.floor(count)) : `${Number((count / 10_000).toFixed(1))}w`
 }
+
+/** Size the grid from its content box, excluding toolbars and navigation. */
+export function fitVideoGrid(width: number, height: number) {
+  const gap = 6
+  const metadataHeight = 50 // Two 14px title lines, 12px author, gaps and bottom padding.
+  const titleLine = 14
+  const maxWidth = Math.min(180, Math.max(1, (height - metadataHeight + titleLine) * 16 / 9))
+  const columns = Math.max(2, Math.ceil((width + gap) / (maxWidth + gap)))
+  const coverHeight = Math.ceil((width - (columns - 1) * gap) / columns * 9 / 16)
+  const fullHeight = coverHeight + metadataHeight
+  const compact = fullHeight > height
+  const rows = Math.max(1, Math.floor((height + gap) / (fullHeight + gap)))
+  return { columns, rows, compact }
+}

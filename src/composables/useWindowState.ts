@@ -8,6 +8,7 @@ import { WINDOW_LABEL } from '@/constants'
 import { logWindowError } from '@/plugins/windowRecovery'
 import { useAppStore } from '@/stores/app'
 import { useCatStore } from '@/stores/cat'
+import { fitPanelSize, panelScreen } from '@/utils/panelWindow'
 import { compactPetLayout } from '@/utils/petLayout'
 import { isMac } from '@/utils/platform'
 import { restorePosition, validSize, visibleOnDesktop } from '@/utils/windowGeometry'
@@ -48,6 +49,7 @@ export function useWindowState() {
     if (label !== WINDOW_LABEL.STOCK_PANEL && (label !== WINDOW_LABEL.MAIN || !catStore.window.keepInScreen)) return
     return windowPositionQueue(async () => {
       if (disposed || await appWindow.isMinimized()) return
+      if (label === WINDOW_LABEL.STOCK_PANEL) await fitPanelSize(appWindow, await panelScreen(appWindow))
       await ensureWindowOnScreen(appWindow)
       await save()
     }).catch(error => logWindowError('keep window on screen', error))
@@ -63,6 +65,11 @@ export function useWindowState() {
     for (const registration of [
       appWindow.onMoved(() => handleChange(true)),
       appWindow.onResized(() => handleChange(false)),
+      ...(label === WINDOW_LABEL.STOCK_PANEL && isMac
+        ? [appWindow.listen('desktop-displays-changed', () => {
+            void correctAfterDrag()
+          })]
+        : []),
       appWindow.onScaleChanged(() => handleChange(false)),
     ]) {
       void registration.then((unlisten) => {

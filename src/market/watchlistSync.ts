@@ -57,9 +57,13 @@ async function requestCloud(path: string, method: 'GET' | 'POST', body?: unknown
     },
   })
 
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(`云端返回 HTTP ${result.status}`)
+  if (result.status === 409 && path === '/v1/watchlist/replace') {
+    const conflict = JSON.parse(result.body) as CloudWatchlistPayload
+    if (Array.isArray(conflict.groups) && typeof conflict.updatedAt === 'number') {
+      throw new WatchlistConflictError({ groups: extractGroups(conflict), updatedAt: toNumber(conflict.updatedAt) })
+    }
   }
+  if (result.status < 200 || result.status >= 300) throw new Error(`云端返回 HTTP ${result.status}`)
 
   try {
     return result.body ? JSON.parse(result.body) as unknown : {}
@@ -133,49 +137,41 @@ export async function fetchCloudWatchlist(since = 0): Promise<CloudWatchlistResu
  * 云端已被其他终端修改时抛 WatchlistConflictError（携带最新云端数据）。
  */
 export async function pushWatchlistToCloud(groups: readonly WatchlistGroup[], baseUpdatedAt = 0): Promise<number> {
-  try {
-    const payload = await requestCloud('/v1/watchlist/replace', 'POST', { groups, baseUpdatedAt }) as CloudWatchlistPayload
-    return toNumber(payload.updatedAt)
-  } catch (error) {
-    if (error instanceof Error && /HTTP 409/.test(error.message)) {
-      const latest = await fetchCloudWatchlist()
-      if (latest) throw new WatchlistConflictError(latest)
-    }
-    throw error
-  }
+  const payload = await requestCloud('/v1/watchlist/replace', 'POST', { groups, baseUpdatedAt }) as CloudWatchlistPayload
+  return toNumber(payload.updatedAt)
 }
 
 export const watchlistSyncError = ref('')
-const sessions = new WeakMap<ReturnType<typeof useWatchlistStore>, ReturnType<typeof createWatchlistSyncSession>>()
+const sessions = new WeakMap<ReturnType<typeof useWatchlistStore>, {
+  scope: string
+  session: ReturnType<typeof createWatchlistSyncSession>
+}>()
 
 function syncSession() {
   const watchlist = useWatchlistStore()
-  let session = sessions.get(watchlist)
-  if (!session) {
-    const settings = useMarketStore()
-    session = createWatchlistSyncSession({
-      read: () => ({
-        groups: watchlist.groups,
-        dirty: watchlist.dirty,
-        lastSyncedAt: watchlist.lastSyncedAt,
-        scope: JSON.stringify([settings.external.baseUrl, settings.bearerToken.trim()]),
-      }),
-      fetch: fetchCloudWatchlist,
-      push: pushWatchlistToCloud,
-      conflict: () => {
-        watchlistSyncError.value = '云端自选已有更新，本地修改已保留。请通过“从云端拉取”或“推送到云端”确认使用哪一份。'
-      },
-      apply: (cloud) => {
-        watchlist.setGroups(cloud.groups, true, false)
-        watchlist.markSynced(cloud.updatedAt)
-      },
-      acknowledge: (updatedAt, clearDirty) => {
-        if (clearDirty) watchlist.markSynced(updatedAt)
-        else watchlist.lastSyncedAt = updatedAt
-      },
-    })
-    sessions.set(watchlist, session)
-  }
+  const cached = sessions.get(watchlist)
+  if (cached?.scope === watchlist.scope) return cached.session
+  const session = createWatchlistSyncSession({
+    read: () => ({
+      groups: watchlist.groups,
+      dirty: watchlist.dirty,
+      lastSyncedAt: watchlist.lastSyncedAt,
+      scope: watchlist.scope,
+    }),
+    fetch: fetchCloudWatchlist,
+    push: pushWatchlistToCloud,
+    conflict: () => {
+      watchlistSyncError.value = '云端自选已有更新，本地修改已保留。请通过“从云端拉取”或“推送到云端”确认使用哪一份。'
+    },
+    apply: (cloud) => {
+      watchlist.setGroups(cloud.groups, false)
+      watchlist.markSynced(cloud.updatedAt)
+    },
+    acknowledge: (updatedAt, clearDirty) => {
+      watchlist.markSynced(updatedAt, clearDirty)
+    },
+  })
+  sessions.set(watchlist, { scope: watchlist.scope, session })
   return session
 }
 
@@ -204,6 +200,7 @@ let lastCheckedAt = 0
 
 /** Pending local edits take precedence over background cloud reads. */
 export function notifyMarketActivity() {
+  if (!useWatchlistStore().scope || !useMarketStore().bearerToken.trim()) return
   const now = Date.now()
   if (now - lastCheckedAt < CHECK_INTERVAL_MS) return
   lastCheckedAt = now
@@ -213,21 +210,28 @@ export function notifyMarketActivity() {
 
 export function startWatchlistSync() {
   const watchlist = useWatchlistStore()
-  const session = syncSession()
   let pushTimer: ReturnType<typeof setTimeout> | undefined
+  const stopScope = watch(() => watchlist.scope, (scope) => {
+    watchlistSyncError.value = ''
+    clearTimeout(pushTimer)
+    if (scope && useMarketStore().bearerToken.trim() && !watchlist.dirty) {
+      void syncSession().pull().catch(() => {})
+    }
+  }, { immediate: true })
   const unwatch = watch(
-    () => [watchlist.dirty, JSON.stringify(watchlist.groups)],
+    () => [watchlist.scope, watchlist.dirty, JSON.stringify(watchlist.groups)],
     () => {
       clearTimeout(pushTimer)
-      if (!watchlist.dirty) return
+      if (!watchlist.scope || !useMarketStore().bearerToken.trim() || !watchlist.dirty) return
       pushTimer = setTimeout(() => {
         pushTimer = undefined
-        void session.push().catch(() => {})
+        void syncSession().push().catch(() => {})
       }, PUSH_DEBOUNCE_MS)
     },
     { immediate: true },
   )
   return () => {
+    stopScope()
     unwatch()
     clearTimeout(pushTimer)
   }

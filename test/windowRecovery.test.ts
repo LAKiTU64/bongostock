@@ -309,3 +309,51 @@ it('pending show/retained-position work completes before manual positioning; err
   await later
   assert.deepEqual(events, ['old-show', 'recovery', 'retry'])
 })
+
+it('fits preferred panel dimensions to the logical work area and preserves a temporarily clamped axis', async () => {
+  const { fittedPanelSize, panelConstraints, preferredPanelSize, resizedPanelPreference } = await import('../src/utils/panelGeometry')
+  const small = screenAt('side', -1000, 40, 1000, 700, 2)
+  const preferred = { width: 750, height: 500 }
+  assert.deepEqual(fittedPanelSize(preferred, small, 'physical'), { width: 450, height: 315 })
+  assert.deepEqual(resizedPanelPreference(preferred, { width: 450, height: 280 }, small, 'physical'), { width: 750, height: 280 })
+  assert.deepEqual(fittedPanelSize(preferred, primary, 'macos-logical'), preferred)
+  assert.deepEqual(panelConstraints(screenAt('tiny', 0, 0, 300, 220), 'macos-logical'), { minWidth: 270, minHeight: 198, maxWidth: 270, maxHeight: 198 })
+  assert.deepEqual(preferredPanelSize({ width: 5000, height: 1 }), { width: 800, height: 225 })
+  assert.deepEqual(preferredPanelSize(null), panel)
+})
+
+it('remembers a corner drag across reopening, screen changes and a fresh read of storage', async () => {
+  const storage = new Map<string, string>()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) },
+  })
+  try {
+    const { fitPanelSize, readPreferredPanelSize, rememberPanelResize } = await import('../src/utils/panelWindow')
+    const sizes: { width: number, height: number }[] = []
+    const panelWindow = {
+      setSizeConstraints: async () => {},
+      setSize: async ({ width, height }: { width: number, height: number }) => {
+        sizes.push({ width, height })
+      },
+    } as unknown as WebviewWindow
+    await fitPanelSize(panelWindow, primary, true)
+    assert.deepEqual(sizes.at(-1), panel)
+    rememberPanelResize({ width: 720, height: 510 }, primary.scale)
+    assert.deepEqual(readPreferredPanelSize(), { width: 720, height: 510 })
+    await fitPanelSize(panelWindow, primary, true)
+    assert.deepEqual(sizes.at(-1), { width: 720, height: 510 })
+    const small = screenAt('smaller', -600, 0, 600, 400)
+    await fitPanelSize(panelWindow, small)
+    assert.deepEqual(sizes.at(-1), { width: 540, height: 360 })
+    rememberPanelResize({ width: 540, height: 360 }, small.scale)
+    assert.deepEqual(readPreferredPanelSize(), { width: 720, height: 510 })
+    rememberPanelResize({ width: 505, height: 360 }, small.scale)
+    await fitPanelSize(panelWindow, primary)
+    assert.deepEqual(sizes.at(-1), { width: 505, height: 510 })
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  }
+})

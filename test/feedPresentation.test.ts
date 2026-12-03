@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 // eslint-disable-next-line test/no-import-node-test
 import test from 'node:test'
 
-import { playCountLabel } from '../src/market/feedPresentation'
+import { fitVideoGrid, playCountLabel } from '../src/market/feedPresentation'
 
 test('play counts use compact integers or w without redundant decimals', () => {
   const cases = [
@@ -32,5 +32,19 @@ test('video UI does not read or write the retired local history store', () => {
   for (const name of ['FunPanel', 'VideoPlayer']) {
     const source = readFileSync(new URL(`../src/pages/stock-panel/${name}.vue`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /useVideoHistoryStore|historyStore|saveProgress|本机设备记录|本地断点/)
+  }
+})
+
+test('video cards fit wide, tall and compact panel viewports without clipping their metadata', () => {
+  assert.deepEqual(fitVideoGrid(276, 127), { columns: 2, rows: 1, compact: false })
+  assert.ok(fitVideoGrid(780, 127).columns > 2)
+  assert.ok(fitVideoGrid(276, 502).rows > 1)
+  for (let width = 276; width <= 780; width += 3) {
+    for (let height = 127; height <= 502; height += 3) {
+      const { columns, rows, compact } = fitVideoGrid(width, height)
+      const cardWidth = (width - (columns - 1) * 6) / columns
+      const cardHeight = Math.ceil(cardWidth * 9 / 16) + (compact ? 36 : 50)
+      assert.ok((cardHeight + 6) * rows - 6 <= height, `cropped grid at ${width} × ${height}`)
+    }
   }
 })

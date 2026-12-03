@@ -23,7 +23,7 @@ export function isFavoriteCacheKey(key: VideoCacheKey): key is FavoriteCacheKey 
 }
 
 export type PageDirection = -1 | 1
-export const VIDEO_PAGE_SIZE = 2
+const DEFAULT_PAGE_SIZE = 2
 const MAX_API_PAGES = 50
 const MAX_EMPTY_BATCHES = 3
 
@@ -40,6 +40,9 @@ export interface FeedPagerState {
   items: readonly FeedItem[]
   /** Zero-based presentation page, never an API page. */
   page: number
+  pageSize: number
+  /** First card selected by navigation, preserved while the grid changes shape. */
+  anchorIndex: number
   apiPage: number
   nextCursor?: string
   hasMore: boolean
@@ -59,17 +62,17 @@ interface Dependencies {
   changed: () => void
 }
 
-export function visibleVideoItems(state: Pick<FeedPagerState, 'items' | 'page'>): readonly FeedItem[] {
-  return state.items.slice(state.page * VIDEO_PAGE_SIZE, (state.page + 1) * VIDEO_PAGE_SIZE)
+export function visibleVideoItems(state: Pick<FeedPagerState, 'items' | 'page' | 'pageSize'>): readonly FeedItem[] {
+  return state.items.slice(state.page * state.pageSize, (state.page + 1) * state.pageSize)
 }
 
-export function hasCachedNext(state: Pick<FeedPagerState, 'items' | 'page' | 'hasMore'>): boolean {
-  const end = (state.page + 2) * VIDEO_PAGE_SIZE
-  return state.items.length >= end || (!state.hasMore && state.items.length > end - VIDEO_PAGE_SIZE)
+export function hasCachedNext(state: Pick<FeedPagerState, 'items' | 'page' | 'pageSize' | 'hasMore'>): boolean {
+  const end = (state.page + 2) * state.pageSize
+  return state.items.length >= end || (!state.hasMore && state.items.length > end - state.pageSize)
 }
 
-function emptyState(): FeedPagerState {
-  return { items: [], page: 0, apiPage: 0, hasMore: true, loaded: false, loading: false, refreshing: false, pendingNext: false, error: '', notice: '', failedRefresh: false }
+function emptyState(pageSize: number): FeedPagerState {
+  return { items: [], page: 0, pageSize, anchorIndex: 0, apiPage: 0, hasMore: true, loaded: false, loading: false, refreshing: false, pendingNext: false, error: '', notice: '', failedRefresh: false }
 }
 
 /** Per-source, per-account memory cache. Only a successful refresh replaces ordering. */
@@ -77,14 +80,15 @@ export function createFeedPager(deps: Dependencies) {
   const states = new Map<VideoCacheKey, FeedPagerState>()
   const cursors = new Map<VideoCacheKey, Set<string>>()
   const metadata = new Map<VideoCacheKey, Map<string, FeedItem>>()
-  const flights = new Map<VideoCacheKey, Promise<void>>()
+  const flights = new Map<VideoCacheKey, { promise: Promise<void>, minimum: number }>()
+  let pageSize = DEFAULT_PAGE_SIZE
   let epoch = 0
   let navigation = 0
   let active: VideoCacheKey = 'rcmd'
   let disposed = false
 
   function snapshot(source = active): FeedPagerState {
-    if (!states.has(source)) states.set(source, emptyState())
+    if (!states.has(source)) states.set(source, emptyState(pageSize))
     return states.get(source)!
   }
 
@@ -96,21 +100,26 @@ export function createFeedPager(deps: Dependencies) {
   function fill(source: VideoCacheKey, minimum: number, refresh = false): Promise<void> {
     if (disposed) return Promise.resolve()
     const running = flights.get(source)
-    if (running) return running
+    if (running) {
+      running.minimum = Math.max(running.minimum, minimum)
+      return running.promise
+    }
     if (refresh && source === active) cancelNavigation()
     const requestEpoch = epoch
     const original = snapshot(source)
-    let candidate = refresh ? emptyState() : { ...original }
+    let candidate = refresh ? emptyState(pageSize) : { ...original }
     let requiresRefresh = refresh
     const seen = new Set(refresh ? [] : cursors.get(source))
     publish(source, { loading: true, refreshing: refresh, error: '', failedRefresh: false })
-    const flight = (async () => {
+    const flight = { minimum, promise: Promise.resolve() }
+    flight.promise = (async () => {
       // Register the flight before calling a dependency that may throw synchronously.
       await Promise.resolve()
       try {
         // A run of filtered/duplicate pages is bounded; retry resumes from the last
         // committed cursor, not a fabricated empty presentation page.
-        for (let attempt = 0; attempt < MAX_EMPTY_BATCHES; attempt += 1) {
+        let emptyBatches = 0
+        while (true) {
           if (disposed || requestEpoch !== epoch) return
           const apiPage = candidate.apiPage + 1
           const cursor = candidate.nextCursor
@@ -133,6 +142,7 @@ export function createFeedPager(deps: Dependencies) {
           const items = [...byId.values()]
           const repeated = Boolean(result.nextCursor && (result.nextCursor === cursor || seen.has(result.nextCursor)))
           if (result.nextCursor) seen.add(result.nextCursor)
+          emptyBatches = items.length === candidate.items.length ? emptyBatches + 1 : 0
           candidate = {
             ...candidate,
             items,
@@ -145,8 +155,9 @@ export function createFeedPager(deps: Dependencies) {
             weeklyNumber,
             fallbackSource,
           }
-          if (items.length >= minimum || !candidate.hasMore) break
-          if (attempt === MAX_EMPTY_BATCHES - 1) {
+          const visibleEnd = ((refresh ? 0 : snapshot(source).page) + 1) * pageSize
+          if (items.length >= Math.max(flight.minimum, visibleEnd) || !candidate.hasMore) break
+          if (emptyBatches >= MAX_EMPTY_BATCHES) {
             throw new Error('暂未取得下一页视频，请重试。')
           }
         }
@@ -155,7 +166,8 @@ export function createFeedPager(deps: Dependencies) {
         // A recent-progress refresh can finish while this batch is in flight.
         // Apply its metadata at commit time, without changing either ordering.
         candidate.items = candidate.items.map(item => metadata.get(source)?.get(item.id) ?? item)
-        publish(source, { ...candidate, page: refresh ? 0 : snapshot(source).page, loading: true, refreshing: refresh, pendingNext: snapshot(source).pendingNext, error: '', failedRefresh: false })
+        const current = snapshot(source)
+        publish(source, { ...candidate, pageSize, page: refresh ? 0 : current.page, anchorIndex: refresh ? 0 : current.anchorIndex, loading: true, refreshing: refresh, pendingNext: current.pendingNext, error: '', failedRefresh: false })
       } catch (error) {
         if (!disposed && requestEpoch === epoch) publish(source, { error: error instanceof Error ? error.message : String(error), failedRefresh: requiresRefresh })
       } finally {
@@ -166,20 +178,22 @@ export function createFeedPager(deps: Dependencies) {
       }
     })()
     flights.set(source, flight)
-    return flight
+    return flight.promise
   }
 
   async function ensure(source = active) {
-    if (snapshot(source).loaded || disposed) return
-    await fill(source, VIDEO_PAGE_SIZE)
+    const state = snapshot(source)
+    const visibleEnd = (state.page + 1) * pageSize
+    if (disposed || (state.loaded && (!state.hasMore || state.items.length >= visibleEnd || state.error))) return
+    await fill(source, visibleEnd)
   }
 
   function prefetch(source = active) {
     const state = snapshot(source)
     if (!state.loaded || state.loading || state.error || !state.hasMore || disposed) return Promise.resolve()
-    const remaining = state.items.length - (state.page + 1) * VIDEO_PAGE_SIZE
-    if (remaining > VIDEO_PAGE_SIZE * 2) return Promise.resolve()
-    return fill(source, Math.max(state.items.length + VIDEO_PAGE_SIZE, (state.page + 2) * VIDEO_PAGE_SIZE))
+    const remaining = state.items.length - (state.page + 1) * state.pageSize
+    if (remaining > pageSize * 2) return Promise.resolve()
+    return fill(source, Math.max(state.items.length + pageSize, (state.page + 2) * state.pageSize))
   }
 
   async function move(pages: number, retry = false): Promise<boolean> {
@@ -190,24 +204,24 @@ export function createFeedPager(deps: Dependencies) {
     const requestNavigation = ++navigation
     // Jump within the cache in one synchronous update, never an async loop per
     // crossed page. An unfinished half-page is only visible at the end of a feed.
-    const pageCount = state.hasMore ? Math.floor(state.items.length / VIDEO_PAGE_SIZE) : Math.ceil(state.items.length / VIDEO_PAGE_SIZE)
+    const pageCount = state.hasMore ? Math.floor(state.items.length / pageSize) : Math.ceil(state.items.length / pageSize)
     const lastPage = Math.max(0, pageCount - 1)
     let target = pages < 0
       ? state.page - Math.min(-pages, state.page)
       : state.page + Math.min(pages, Math.max(0, lastPage - state.page))
     let moved = target !== state.page
-    if (moved || state.pendingNext) publish(source, { page: target, pendingNext: false })
+    if (moved || state.pendingNext) publish(source, { page: target, anchorIndex: moved ? target * pageSize : state.anchorIndex, pendingNext: false })
     if (pages > 0 && pages > target - state.page && state.hasMore && (!state.error || retry)) {
       // At the cache boundary retain only one requested next page, regardless
       // of the input distance. Wheel never retries a failed batch automatically.
       publish(source, { pendingNext: true })
-      await fill(source, (target + 2) * VIDEO_PAGE_SIZE)
+      await fill(source, (target + 2) * state.pageSize)
       if (disposed || requestEpoch !== epoch || requestNavigation !== navigation || source !== active) return false
       if (hasCachedNext(snapshot(source))) {
         target += 1
         moved = true
       }
-      publish(source, { page: target, pendingNext: false })
+      publish(source, { page: target, anchorIndex: moved ? target * pageSize : state.anchorIndex, pendingNext: false })
     }
     if (moved) void prefetch(source)
     return moved
@@ -226,6 +240,15 @@ export function createFeedPager(deps: Dependencies) {
     prefetch,
     move,
     cancelNavigation,
+    setPageSize(size: number) {
+      if (disposed || !Number.isSafeInteger(size) || size < 1 || size === pageSize) return
+      pageSize = size
+      cancelNavigation()
+      for (const [source, state] of states) {
+        publish(source, { pageSize, page: Math.floor(state.anchorIndex / size) })
+      }
+      if (snapshot().loaded) void ensure()
+    },
     select(source: VideoCacheKey, load = true) {
       if (disposed) return Promise.resolve()
       if (source !== active) cancelNavigation()
@@ -237,16 +260,16 @@ export function createFeedPager(deps: Dependencies) {
       cancelNavigation()
       const requestEpoch = epoch
       // Do not race a refresh with an append on the same source.
-      await flights.get(source)
+      await flights.get(source)?.promise
       if (disposed || epoch !== requestEpoch) return
-      await fill(source, VIDEO_PAGE_SIZE, true)
+      await fill(source, pageSize, true)
     },
     async retry() {
       const source = active
       const state = snapshot(source)
       if (state.failedRefresh) return this.refresh(source)
       if (!state.loaded) return ensure(source)
-      await fill(source, Math.max(state.items.length + VIDEO_PAGE_SIZE, (state.page + 2) * VIDEO_PAGE_SIZE))
+      await fill(source, Math.max(state.items.length + pageSize, (state.page + 2) * state.pageSize))
     },
     /** Update cloud metadata without moving, adding or removing visible cards. */
     updateMetadata(source: VideoCacheKey, items: readonly FeedItem[]) {

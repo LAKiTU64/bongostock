@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { LogicalSize } from '@tauri-apps/api/dpi'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useEventListener } from '@vueuse/core'
@@ -9,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 import type { StockPanelCloseReason } from '@/composables/useStockPanel'
 import type { IntradayPoint, StockKline, StockQuote, TrendSeries } from '@/market/marketService'
 import type { MarketSettingsSnapshot } from '@/stores/market'
-import type { StockPanelSettings, WatchlistGroup } from '@/stores/watchlist'
+import type { StockPanelSettings } from '@/stores/watchlist'
 
 import { positionStockPanelNearPet } from '@/composables/useStockPanel'
 import { useTauriListen } from '@/composables/useTauriListen'
@@ -20,6 +19,7 @@ import { installPanelRecovery, logWindowError, recoveringPanel } from '@/plugins
 import { useMarketStore } from '@/stores/market'
 import { useWatchlistStore } from '@/stores/watchlist'
 import { resolvePanelTheme } from '@/utils/panelColors'
+import { fitPanelSize, panelScreen, rememberPanelResize } from '@/utils/panelWindow'
 import { isMac } from '@/utils/platform'
 import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlacement'
 
@@ -94,8 +94,7 @@ const CHART_WIDTH = 248
 const CHART_HEIGHT = 74
 const CHART_PADDING_X = 4
 const CHART_PADDING_Y = 5
-const STOCK_PANEL_WIDTH = 296
-const STOCK_PANEL_HEIGHT = 225
+const resizeCorners = ['NorthWest', 'NorthEast', 'SouthWest', 'SouthEast'] as const
 const MORNING_OPEN_MINUTES = 9 * 60 + 30
 const MORNING_CLOSE_MINUTES = 11 * 60 + 30
 const AFTERNOON_OPEN_MINUTES = 13 * 60
@@ -189,6 +188,10 @@ watch(() => watchlistStore.groups, (groups) => {
   activeGroupId.value = groups[0]?.id ?? ''
 }, { deep: true, immediate: true })
 
+watch(() => watchlistStore.scope, () => {
+  initialNewsSecurityCode.value = ''
+  newsLoading.value = false
+})
 watch(activeGroupId, resetIdleFade)
 watch(() => [
   watchlistStore.panel.fadeDelaySeconds,
@@ -207,6 +210,7 @@ function handleShowRequest(payload: string) {
       // Native code shows the same window only before its deadline. A late
       // notification from before the hide must not reveal a hidden session.
       if (!await appWindow.isVisible()) return
+      await fitRetainedPanel()
       panelLifecycle.value = 'active'
       resetIdleFade()
       startAutoRefresh()
@@ -219,11 +223,11 @@ function handleShowRequest(payload: string) {
       && Date.now() <= retainedStateUntil
     retainedStateUntil = 0
     if (!restoreState) {
-      await setPanelMode('market')
+      setPanelMode('market')
       closeDetail()
       await positionStockPanelNearPet().catch(error => logWindowError('position panel near pet', error))
     } else {
-      await resizePanel()
+      await fitRetainedPanel()
     }
     setPinMode('normal')
     await showWindow()
@@ -255,8 +259,9 @@ useTauriListen<StockPanelCloseReason>(LISTEN_KEY.CLOSE_STOCK_PANEL, ({ payload }
   }
 })
 
-useTauriListen<WatchlistGroup[] | string[]>(LISTEN_KEY.WATCHLIST_CHANGED, ({ payload }) => {
-  watchlistStore.replaceFromEvent(payload)
+watch(() => JSON.stringify([watchlistStore.scope, watchlistStore.groups]), () => {
+  quoteRequestId += 1
+  loading.value = false
   closeDetail()
   quotes.value = []
   errorMessage.value = ''
@@ -275,6 +280,10 @@ useTauriListen<MarketSettingsSnapshot>(LISTEN_KEY.MARKET_SETTINGS_CHANGED, ({ pa
   quotes.value = []
   errorMessage.value = ''
   void refreshIfVisible()
+})
+
+useEventListener(window, 'resize', () => {
+  rememberPanelResize({ width: window.innerWidth, height: window.innerHeight }, window.devicePixelRatio)
 })
 
 useEventListener('keydown', (event) => {
@@ -643,18 +652,27 @@ function togglePinned() {
   setPinMode(pinMode.value === 'normal' ? 'pinned' : pinMode.value === 'pinned' ? 'pinned-opaque' : 'normal')
 }
 
-async function setPanelMode(mode: 'market' | 'news' | 'fun') {
+function setPanelMode(mode: 'market' | 'news' | 'fun') {
   if (mode === 'news' && selectedQuote.value) initialNewsSecurityCode.value = selectedQuote.value.code
   if (mode === 'news') closeDetail()
   panelMode.value = mode
   resetIdleFade()
-  await resizePanel()
 }
 
-async function resizePanel() {
-  await nextTick()
-  await appWindow.setSize(new LogicalSize(STOCK_PANEL_WIDTH, STOCK_PANEL_HEIGHT))
-  await ensureWindowOnScreen(appWindow).catch(error => logWindowError('fit panel to desktop', error))
+async function fitRetainedPanel() {
+  try {
+    await fitPanelSize(appWindow, await panelScreen(appWindow))
+    await ensureWindowOnScreen(appWindow)
+  } catch (error) {
+    await logWindowError('fit retained panel to desktop', error)
+  }
+}
+
+function startCornerResize(event: PointerEvent, corner: typeof resizeCorners[number]) {
+  if (!event.isPrimary || event.button !== 0) return
+  resetIdleFade()
+  // On macOS an AppKit mouse monitor handles the same hit areas.
+  if (!isMac) void appWindow.startResizeDragging(corner).catch(error => logWindowError('resize stock panel', error))
 }
 
 function handleRefresh() {
@@ -1211,6 +1229,7 @@ function buildKlineChart(klines: StockKline[]) {
       class="news-view"
     >
       <NewsPanel
+        :key="watchlistStore.scope"
         :active-group-id="activeGroupId"
         :initial-security-code="initialNewsSecurityCode"
         :quotes="quotes"
@@ -1494,6 +1513,14 @@ function buildKlineChart(klines: StockKline[]) {
         </div>
       </button>
     </section>
+    <span
+      v-for="corner in resizeCorners"
+      :key="corner"
+      aria-hidden="true"
+      class="panel-resize-corner"
+      :data-corner="corner"
+      @pointerdown.stop.prevent="startCornerResize($event, corner)"
+    />
   </main>
 </template>
 
@@ -1526,6 +1553,45 @@ function buildKlineChart(klines: StockKline[]) {
   color: var(--panel-ink);
   font-family: var(--font-ui);
   transition: background-color 500ms ease;
+}
+
+.panel-resize-corner {
+  position: absolute;
+  z-index: 10;
+  width: 12px;
+  height: 12px;
+  touch-action: none;
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 50% 50%, 50% 100%, 0 100%);
+}
+
+.panel-resize-corner[data-corner='NorthEast'] {
+  transform: rotate(90deg);
+}
+.panel-resize-corner[data-corner='SouthEast'] {
+  transform: rotate(180deg);
+}
+.panel-resize-corner[data-corner='SouthWest'] {
+  transform: rotate(270deg);
+}
+.panel-resize-corner[data-corner^='North'] {
+  top: 0;
+}
+.panel-resize-corner[data-corner^='South'] {
+  bottom: 0;
+}
+.panel-resize-corner[data-corner$='West'] {
+  left: 0;
+}
+.panel-resize-corner[data-corner$='East'] {
+  right: 0;
+}
+.panel-resize-corner[data-corner='NorthWest'],
+.panel-resize-corner[data-corner='SouthEast'] {
+  cursor: nwse-resize;
+}
+.panel-resize-corner[data-corner='NorthEast'],
+.panel-resize-corner[data-corner='SouthWest'] {
+  cursor: nesw-resize;
 }
 
 .stock-panel.is-dimmed {
@@ -1785,6 +1851,10 @@ function buildKlineChart(klines: StockKline[]) {
   overflow: visible;
 }
 
+.price-chart :is(line, path, rect) {
+  vector-effect: non-scaling-stroke;
+}
+
 .chart-grid {
   stroke: rgb(var(--panel-tint-rgb) / 12%);
   stroke-dasharray: 2 3;
@@ -2031,6 +2101,18 @@ function buildKlineChart(klines: StockKline[]) {
   padding-right: 1px;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+@media (min-width: 456px) {
+  .quote-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 640px) {
+  .quote-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .quote-list::-webkit-scrollbar {

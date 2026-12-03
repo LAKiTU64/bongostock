@@ -51,11 +51,12 @@ export function createWatchlistSyncSession(deps: Dependencies) {
     return current.scope === snapshot.scope && current.lastSyncedAt === snapshot.lastSyncedAt
   }
 
-  async function pushLoop(force: boolean, confirmedBase?: number) {
+  async function pushLoop(scope: string, force: boolean, confirmedBase?: number) {
+    if (!scope || scope !== deps.read().scope) return false
     if (conflict?.scope === deps.read().scope) throw conflict.error
     conflict = undefined
     let saved = false
-    while (force || deps.read().dirty) {
+    while (scope === deps.read().scope && (force || deps.read().dirty)) {
       force = false
       const snapshot = capture()
       try {
@@ -81,13 +82,15 @@ export function createWatchlistSyncSession(deps: Dependencies) {
 
   function push(force = false): Promise<boolean> {
     if (pushFlight) return pushFlight
-    pushFlight = Promise.resolve().then(() => pushLoop(force)).finally(() => {
+    const scope = deps.read().scope
+    pushFlight = Promise.resolve().then(() => pushLoop(scope, force)).finally(() => {
       pushFlight = undefined
     })
     return pushFlight
   }
 
-  async function pullOnce() {
+  async function pullOnce(scope: string) {
+    if (!scope || scope !== deps.read().scope) return false
     if (deps.read().dirty || pushFlight || conflict?.scope === deps.read().scope) return false
     const snapshot = capture()
     const cloud = await deps.fetch(snapshot.lastSyncedAt)
@@ -95,7 +98,7 @@ export function createWatchlistSyncSession(deps: Dependencies) {
       || !sameWatchlist(snapshot.groups, deps.read().groups)) {
       return false
     }
-    if (!cloud.groups.length && snapshot.groups.length) {
+    if (!cloud.groups.length && cloud.updatedAt === 0 && snapshot.groups.length) {
       await push(true)
       return false
     }
@@ -105,7 +108,8 @@ export function createWatchlistSyncSession(deps: Dependencies) {
 
   function pull(): Promise<boolean> {
     if (pullFlight) return pullFlight
-    pullFlight = Promise.resolve().then(pullOnce).finally(() => {
+    const scope = deps.read().scope
+    pullFlight = Promise.resolve().then(() => pullOnce(scope)).finally(() => {
       pullFlight = undefined
     })
     return pullFlight
@@ -120,7 +124,7 @@ export function createWatchlistSyncSession(deps: Dependencies) {
     }
     if (scope !== deps.read().scope) throw new Error('连接已变化，请重新确认同步')
     conflict = undefined
-    pushFlight = Promise.resolve().then(() => pushLoop(true, baseUpdatedAt)).finally(() => {
+    pushFlight = Promise.resolve().then(() => pushLoop(scope, true, baseUpdatedAt)).finally(() => {
       pushFlight = undefined
     })
     const saved = await pushFlight

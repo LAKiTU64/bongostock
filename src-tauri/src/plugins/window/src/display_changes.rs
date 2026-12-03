@@ -8,7 +8,7 @@ use tauri_nspanel::{
     objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol},
 };
 
-use crate::MAIN_WINDOW_LABEL;
+use crate::{MAIN_WINDOW_LABEL, STOCK_PANEL_WINDOW_LABEL};
 
 thread_local! {
     static OBSERVER: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>> = const { RefCell::new(None) };
@@ -18,11 +18,9 @@ thread_local! {
 pub fn observe<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     subscribe(move || {
-        let _ = app.emit_to(
-            EventTarget::webview_window(MAIN_WINDOW_LABEL),
-            "desktop-displays-changed",
-            (),
-        );
+        for label in [MAIN_WINDOW_LABEL, STOCK_PANEL_WINDOW_LABEL] {
+            let _ = app.emit_to(EventTarget::webview_window(label), "desktop-displays-changed", ());
+        }
     });
 }
 
