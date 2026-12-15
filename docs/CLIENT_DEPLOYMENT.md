@@ -26,6 +26,10 @@ macOS 全局输入使用「辅助功能」和「输入监控」权限。授权�
 CARGO_TARGET_DIR="$PWD/target" pnpm mac:build-debug
 ```
 
+需要按优化后的性能测试时，运行 `pnpm build:preview`。macOS 输出 `target/release/bundle/macos/BongoStock.app`，不生成 DMG；Windows 输出本地可执行文件。
+
+调试构建与带 `preview` 特性的构建共用单独的网关配置 `market-preview`。首次使用时在「连接」填写测试网关与测试 token。测试 token 以明文存放在应用本地数据目录的 `preview/gateway-token`（macOS 文件权限 0600），不读取、迁移或清空正式版的系统凭据。清除测试 token 可在「连接」中操作。请勿分发预览构建或凭据文件。下文的标准发布命令不启用该特性，自动使用系统凭据库。
+
 在 Windows 上测试高权限应用的键鼠输入时，可在「通用 → 权限设置」以管理员身份重新启动客户端。
 
 ## 检查

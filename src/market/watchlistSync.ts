@@ -9,6 +9,8 @@ import { useWatchlistStore } from '@/stores/watchlist'
 
 import type { CloudWatchlistResult } from './watchlistSyncSession'
 
+import { captureGatewayConnection } from './gatewayRequest'
+import { GatewayError, gatewayRequestPayload } from './gatewayTransport'
 import { createWatchlistSyncSession, sameWatchlist, WatchlistConflictError } from './watchlistSyncSession'
 
 interface ExternalMarketResponse {
@@ -21,10 +23,22 @@ interface CloudWatchlistPayload {
   updatedAt?: number
   unchanged?: boolean
   error?: string
+  code?: string
 }
 
 export { WatchlistConflictError } from './watchlistSyncSession'
 export type { CloudWatchlistResult } from './watchlistSyncSession'
+
+export class WatchlistGatewayUpgradeError extends Error {}
+class WatchlistGroupLimitError extends Error {}
+
+export function watchlistPushErrorKey(error: unknown) {
+  if (error instanceof WatchlistGatewayUpgradeError) return 'upgradeGateway'
+  if (error instanceof WatchlistGroupLimitError) return 'syncGroupLimit'
+  if (error instanceof GatewayError && error.status === 413) return 'watchlistTooLarge'
+}
+
+const LEGACY_GROUP_LIMIT = 8
 
 function extractGroups(payload: unknown): WatchlistGroup[] {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return []
@@ -44,32 +58,24 @@ function toNumber(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
 }
 
-async function requestCloud(path: string, method: 'GET' | 'POST', body?: unknown) {
-  const settings = useMarketStore()
+async function requestCloud(path: string, method: 'GET' | 'POST', body?: unknown, connection = captureGatewayConnection()) {
   const result = await invoke<ExternalMarketResponse>(INVOKE_KEY.MARKET_REQUEST, {
-    request: {
-      baseUrl: settings.external.baseUrl,
-      path,
-      method,
-      body: body ?? null,
-      bearerToken: settings.bearerToken.trim() || null,
-      timeoutMs: Math.max(settings.external.timeoutMs, 10_000),
-    },
+    request: gatewayRequestPayload({ ...connection, timeoutMs: Math.max(connection.timeoutMs, 10_000) }, path, method, body),
   })
 
-  if (result.status === 409 && path === '/v1/watchlist/replace') {
-    const conflict = JSON.parse(result.body) as CloudWatchlistPayload
-    if (Array.isArray(conflict.groups) && typeof conflict.updatedAt === 'number') {
-      throw new WatchlistConflictError({ groups: extractGroups(conflict), updatedAt: toNumber(conflict.updatedAt) })
-    }
-  }
-  if (result.status < 200 || result.status >= 300) throw new Error(`云端返回 HTTP ${result.status}`)
-
+  const failed = result.status < 200 || result.status >= 300
+  let payload: CloudWatchlistPayload | undefined
   try {
-    return result.body ? JSON.parse(result.body) as unknown : {}
+    payload = result.body ? JSON.parse(result.body) : {}
   } catch {
-    throw new Error('云端返回的不是有效 JSON')
+    if (!failed) throw new Error('云端返回的不是有效 JSON')
   }
+  if (result.status === 409 && method === 'POST' && Array.isArray(payload?.groups) && typeof payload.updatedAt === 'number') {
+    throw new WatchlistConflictError({ groups: extractGroups(payload), updatedAt: toNumber(payload.updatedAt) })
+  }
+  if (result.status === 422 && payload?.code === 'watchlist_group_limit') throw new WatchlistGroupLimitError(payload.error)
+  if (failed) throw new GatewayError(`云端返回 HTTP ${result.status}`, result.status)
+  return payload
 }
 
 export interface WatchlistDiff {
@@ -137,11 +143,21 @@ export async function fetchCloudWatchlist(since = 0): Promise<CloudWatchlistResu
  * 云端已被其他终端修改时抛 WatchlistConflictError（携带最新云端数据）。
  */
 export async function pushWatchlistToCloud(groups: readonly WatchlistGroup[], baseUpdatedAt = 0): Promise<number> {
-  const payload = await requestCloud('/v1/watchlist/replace', 'POST', { groups, baseUpdatedAt }) as CloudWatchlistPayload
+  const connection = captureGatewayConnection()
+  const body = { groups, baseUpdatedAt }
+  let payload: CloudWatchlistPayload
+  try {
+    payload = await requestCloud('/v1/watchlist/replace-all', 'POST', body, connection) as CloudWatchlistPayload
+  } catch (error) {
+    if (!(error instanceof GatewayError) || error.status !== 404) throw error
+    // Older gateways silently drop groups after the eighth on the legacy endpoint.
+    if (groups.length > LEGACY_GROUP_LIMIT) throw new WatchlistGatewayUpgradeError()
+    payload = await requestCloud('/v1/watchlist/replace', 'POST', body, connection) as CloudWatchlistPayload
+  }
   return toNumber(payload.updatedAt)
 }
 
-export const watchlistSyncError = ref('')
+export const watchlistSyncError = ref<'conflict' | NonNullable<ReturnType<typeof watchlistPushErrorKey>> | ''>('')
 const sessions = new WeakMap<ReturnType<typeof useWatchlistStore>, {
   scope: string
   session: ReturnType<typeof createWatchlistSyncSession>
@@ -151,6 +167,7 @@ function syncSession() {
   const watchlist = useWatchlistStore()
   const cached = sessions.get(watchlist)
   if (cached?.scope === watchlist.scope) return cached.session
+  const scope = watchlist.scope
   const session = createWatchlistSyncSession({
     read: () => ({
       groups: watchlist.groups,
@@ -159,15 +176,24 @@ function syncSession() {
       scope: watchlist.scope,
     }),
     fetch: fetchCloudWatchlist,
-    push: pushWatchlistToCloud,
+    push: async (groups, base) => {
+      try {
+        return await pushWatchlistToCloud(groups, base)
+      } catch (error) {
+        const key = watchlistPushErrorKey(error)
+        if (key && watchlist.scope === scope) watchlistSyncError.value = key
+        throw error
+      }
+    },
     conflict: () => {
-      watchlistSyncError.value = '云端自选已有更新，本地修改已保留。请通过“从云端拉取”或“推送到云端”确认使用哪一份。'
+      watchlistSyncError.value = 'conflict'
     },
     apply: (cloud) => {
       watchlist.setGroups(cloud.groups, false)
       watchlist.markSynced(cloud.updatedAt)
     },
     acknowledge: (updatedAt, clearDirty) => {
+      watchlistSyncError.value = ''
       watchlist.markSynced(updatedAt, clearDirty)
     },
   })

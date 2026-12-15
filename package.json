@@ -8,6 +8,7 @@
     "dev": "run-s build:icon dev:vite",
     "build": "run-s build:*",
     "dev:vite": "vite",
+    "build:preview": "node scripts/buildPreview.mjs",
     "build:vite": "vite build",
     "mac:build-debug": "tauri build --debug --bundles app && tsx scripts/signMacDebug.ts",
     "audit:release": "node scripts/auditReleaseAssets.mjs",

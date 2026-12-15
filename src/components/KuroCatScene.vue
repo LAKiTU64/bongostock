@@ -9,8 +9,10 @@ import type { PetEffects, PetFrameRate } from '@/stores/cat'
 import type { CounterColors } from '@/utils/widgetColors'
 import type { Point, Rect } from '@/utils/windowGeometry'
 
+import { createHissRenderer, HISS_SECONDS } from '@/kurocat/hiss'
 import { kurocatKeyCode } from '@/kurocat/input'
 import { loadKurocat } from '@/kurocat/runtime'
+import siamese from '@/kurocat/siamese.kurocat?raw'
 import { resolveCounterColors } from '@/utils/widgetColors'
 
 const props = defineProps<{
@@ -23,6 +25,7 @@ const props = defineProps<{
   effects?: PetEffects
   musicHeadphones?: boolean
   chime?: string
+  unread?: boolean
   visible: boolean
   pixelRatio: number
 }>()
@@ -58,6 +61,21 @@ let mouseTargetY = 0
 let petZone: 'head' | 'body' = 'head'
 let petUntil = 0
 let disposed = false
+let alertStarted: number | undefined
+let drawHiss: ReturnType<typeof createHissRenderer> | undefined
+
+function playMonitorAlert() {
+  if (!runtime || !context || !props.visible || document.hidden || dragging.value || disposed) return false
+  // A preview and a real alert may coincide. Never restart a running encounter.
+  drawHiss ??= createHissRenderer(runtime, runtime.spec.resolveSkin(JSON.parse(siamese)))
+  alertStarted ??= performance.now()
+  scheduleFrame()
+  return true
+}
+
+function stopMonitorAlert() {
+  alertStarted = undefined
+}
 
 function cancelFrame() {
   if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame)
@@ -161,7 +179,14 @@ function drawFrame(frameTime: number) {
     context.translate(width * padding, height * padding)
     context.scale(1 - 2 * padding, 1 - 2 * padding)
   }
-  runtime.renderer.drawScene(context, props.skin, state, { kbTheme: props.keyboard.id, whiteOutline: props.effects?.whiteOutline })
+  const options = { kbTheme: props.keyboard.id, whiteOutline: props.effects?.whiteOutline }
+  const seconds = alertStarted === undefined ? Infinity : (now - alertStarted) / 1000
+  if (drawHiss && seconds < HISS_SECONDS) {
+    drawHiss(context, seconds, props.skin, state, options)
+  } else {
+    alertStarted = undefined
+    runtime.renderer.drawScene(context, props.skin, state, options)
+  }
   context.restore()
 
   scheduleFrame()
@@ -197,7 +222,10 @@ function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
   const y = vertical * 320
   let zone = runtime.renderer.hitTestCat({ x, y }, props.skin, state)
   if (zone === 'none' && y < 120 && runtime.renderer.hitTestCat({ x, y: y + 20 }, props.skin, state) === 'head') zone = 'head'
-  if (zone === 'none' || !hitProbe) return zone
+  // The visitor and the standing cat extend outside the normal seated hit zones.
+  // Only painted pixels in that area should intercept a click.
+  const encounter = alertStarted !== undefined && y < 240
+  if ((!encounter && zone === 'none') || !hitProbe) return zone
 
   // Probe just the pointer pixel without putting the animated canvas into readback mode.
   const sampleX = Math.floor(horizontal * element.width)
@@ -205,7 +233,8 @@ function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
   hitProbe.clearRect(0, 0, 1, 1)
   hitProbe.drawImage(element, sampleX, sampleY, 1, 1, 0, 0, 1, 1)
   try {
-    return hitProbe.getImageData(0, 0, 1, 1).data[3]! >= 32 ? zone : 'none'
+    if (hitProbe.getImageData(0, 0, 1, 1).data[3]! < 32) return 'none'
+    return zone === 'none' ? 'body' : zone
   } catch {
     // A canvas containing a protected texture cannot be read. Keep geometry-based targeting usable.
     hitProbe.canvas.width = 1
@@ -214,7 +243,7 @@ function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
 }
 
 function pet(zone: 'head' | 'body', duration: number) {
-  if (props.effects?.petting === false) return
+  if (props.effects?.petting === false || alertStarted !== undefined) return
   const now = performance.now()
   petZone = zone
   petUntil = Math.max(petUntil, now + duration)
@@ -284,6 +313,7 @@ function press(kind: 'KeyboardPress' | 'MousePress', key: string) {
 }
 
 function startDrag() {
+  stopMonitorAlert()
   dragging.value = true
   lastMouseMotionAt = -Infinity
   leftPawUntil = 0
@@ -300,9 +330,10 @@ function endDrag() {
   scheduleFrame()
 }
 
-defineExpose({ movePointer, press, startDrag, endDrag, targetAt, pet })
+defineExpose({ playMonitorAlert, stopMonitorAlert, movePointer, press, startDrag, endDrag, targetAt, pet })
 
 function onVisibilityChange() {
+  if (!props.visible || document.hidden) stopMonitorAlert()
   scheduleFrame()
 }
 
@@ -317,6 +348,7 @@ function prepareAppearance() {
 }
 
 watch(() => [props.keyboard, props.skin], prepareAppearance)
+watch(() => props.skin, stopMonitorAlert)
 watch(() => props.frameRate, () => {
   nextFrameAt = 0
 })
@@ -370,6 +402,7 @@ onUnmounted(() => {
     :aria-label="t('pet.counter', { count: countLabel })"
     class="pet-counter"
     :class="{
+      'has-unread': unread,
       'is-dragging': dragging,
       'is-flipped': effects?.horizontalFlip,
       'is-tilted': effects?.levelKeyboard === false,
@@ -392,6 +425,22 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.pet-counter.has-unread::before {
+  position: absolute;
+  right: calc(100% + 3px);
+  top: 50%;
+  width: calc(4px * var(--pet-scale, 1));
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  background: #e8b568;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #58371052,
+    0 0 0 2px #fff9;
+  pointer-events: none;
+  content: '';
 }
 
 .pet-counter {
@@ -446,13 +495,17 @@ onUnmounted(() => {
   z-index: 1;
   top: 4%;
   left: 7%;
-  padding: calc(3px * var(--pet-scale, 1)) calc(8px * var(--pet-scale, 1));
-  border: 1px solid #9d8a76;
-  border-radius: 999px;
-  background: #fff8ec;
-  color: #44362c;
+  padding: calc(4px * var(--pet-scale, 1)) calc(8px * var(--pet-scale, 1));
+  border: 1px solid #c9c3bb;
+  border-radius: calc(6px * var(--pet-scale, 1));
+  border-bottom-right-radius: 0;
+  background: #fffaf3;
+  color: #443f3c;
+  font-family: 'SFMono-Regular', Menlo, Monaco, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
   font-size: var(--counter-font-size, 13px);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
   pointer-events: none;
 }
 

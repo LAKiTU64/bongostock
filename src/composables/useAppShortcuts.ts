@@ -19,7 +19,7 @@ export const SHORTCUT_RECORDING = 'settings-shortcut-recording'
 export const SHORTCUT_CAPTURED = 'settings-shortcut-captured'
 export const SHORTCUT_FAILED = 'settings-shortcut-failed'
 
-export function useAppShortcuts() {
+export function useAppShortcuts(onBoss?: () => void) {
   const shortcuts = useShortcutStore()
   const cat = useCatStore()
   const recording = ref(false)
@@ -37,7 +37,10 @@ export function useAppShortcuts() {
       cat.window.visible = !cat.window.visible
     },
     visiblePreference: () => toggleAuxiliaryWindow(WINDOW_LABEL.PREFERENCE, () => hideWindow(WINDOW_LABEL.PREFERENCE)),
-    bossKey: closeForBossKey,
+    bossKey: () => {
+      onBoss?.()
+      return closeForBossKey()
+    },
     penetrable: () => {
       cat.window.passThrough = !cat.window.passThrough
     },

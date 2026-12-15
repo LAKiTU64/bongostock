@@ -10,9 +10,13 @@ import KuroCatScene from '@/components/KuroCatScene.vue'
 import { useAppMenu } from '@/composables/useAppMenu'
 import { useAppShortcuts } from '@/composables/useAppShortcuts'
 import { useDevice } from '@/composables/useDevice'
+import { useMonitor } from '@/composables/useMonitor'
 import { usePetEnvironment } from '@/composables/usePetEnvironment'
 import { closeStockPanel, hidePetAndClosePanel, toggleStockPanel } from '@/composables/useStockPanel'
+import { useTauriListen } from '@/composables/useTauriListen'
 import { useTray } from '@/composables/useTray'
+import { LISTEN_KEY } from '@/constants'
+import { shouldSignal } from '@/market/monitor'
 import { setAlwaysOnTop, setTaskbarVisibility, showWindow } from '@/plugins/window'
 import { installWindowRecovery, logWindowError, recoveringWindows } from '@/plugins/windowRecovery'
 import { useCatStore } from '@/stores/cat'
@@ -55,7 +59,39 @@ const { startListening, altHeld } = useDevice({
 })
 const { getBaseMenu, getExitMenu } = useAppMenu()
 useTray()
-useAppShortcuts()
+const discreet = ref(false)
+useAppShortcuts(() => {
+  discreet.value = true
+  kurocatScene.value?.stopMonitorAlert()
+})
+const monitor = useMonitor(() => catStore.window.visible && !discreet.value, true)
+const hasSignal = computed(() => !discreet.value && monitor.unread && !monitor.head?.quiet)
+function playMonitorAlert() {
+  if (hoverHidden.value || fullscreenHidden.value || !catStore.window.visible) return false
+  return kurocatScene.value?.playMonitorAlert() ?? false
+}
+
+// Manual playback never changes read state or consumes the notification cooldown.
+useTauriListen(LISTEN_KEY.PREVIEW_MONITOR_ALERT, playMonitorAlert)
+watch([hasSignal, hoverHidden], ([unread, hidden]) => {
+  if (!unread || hidden) kurocatScene.value?.stopMonitorAlert()
+})
+let lastSignal = -Infinity
+let lastPoll = 0
+watch(() => monitor.head, (next, previous) => {
+  const now = Date.now()
+  const continuous = now - lastPoll < 30_000
+  lastPoll = now
+  if (!continuous || !next || !hasSignal.value || now - lastSignal < 60_000) return
+  if (shouldSignal(previous, next, now) && playMonitorAlert()) lastSignal = now
+})
+function togglePanel() {
+  if (discreet.value) {
+    lastSignal = Date.now()
+    discreet.value = false
+  }
+  void toggleStockPanel()
+}
 const generalStore = useGeneralStore()
 const skinStore = useSkinStore()
 const displayScaleFactor = ref(globalThis.devicePixelRatio)
@@ -187,7 +223,7 @@ function handlePetClick(event: MouseEvent) {
 
   const zone = kurocatScene.value?.targetAt(event.clientX, event.clientY)
   if (isPetDragZone(zone) || zone === 'mouse') {
-    void toggleStockPanel()
+    togglePanel()
     return
   }
 
@@ -278,8 +314,9 @@ async function handleContextmenu(event: MouseEvent) {
         :music-headphones="musicHeadphones"
         :pixel-ratio="displayScaleFactor"
         :skin="selectedCat.skin"
+        :unread="hasSignal"
         :visible="catStore.window.visible && !fullscreenHidden"
-        @toggle-panel="toggleStockPanel"
+        @toggle-panel="togglePanel"
       />
     </div>
   </div>

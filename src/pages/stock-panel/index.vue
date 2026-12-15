@@ -7,13 +7,17 @@ import { useI18n } from 'vue-i18n'
 
 import type { StockPanelCloseReason } from '@/composables/useStockPanel'
 import type { IntradayPoint, StockKline, StockQuote, TrendSeries } from '@/market/marketService'
+import type { Alert } from '@/market/monitor'
 import type { MarketSettingsSnapshot } from '@/stores/market'
 import type { StockPanelSettings } from '@/stores/watchlist'
 
+import PriceTargets from '@/components/PriceTargets.vue'
+import { useMonitor } from '@/composables/useMonitor'
 import { positionStockPanelNearPet } from '@/composables/useStockPanel'
 import { useTauriListen } from '@/composables/useTauriListen'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
 import { fetchDailyKlines, fetchQuotes, fetchTrendSeries } from '@/market/marketService'
+import { exchangeStamp, priceText } from '@/market/monitor'
 import { hidePanelWithRetention, hideWindow, showWindow } from '@/plugins/window'
 import { installPanelRecovery, logWindowError, recoveringPanel } from '@/plugins/windowRecovery'
 import { useMarketStore } from '@/stores/market'
@@ -24,6 +28,7 @@ import { isMac } from '@/utils/platform'
 import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlacement'
 
 import FunPanel from './FunPanel.vue'
+import MonitorPanel from './MonitorPanel.vue'
 import NewsPanel from './NewsPanel.vue'
 import '@/assets/css/widgetTheme.css'
 
@@ -56,7 +61,7 @@ const chartHover = ref<ChartHoverState>()
 const intradayError = ref('')
 const trendError = ref('')
 const klineError = ref('')
-const panelMode = ref<'market' | 'news' | 'fun'>('market')
+const panelMode = ref<'market' | 'monitor' | 'news' | 'fun'>('market')
 /** 摸鱼面板对外只暴露一个 refresh，工具栏的刷新键复用它。 */
 const funPanelRef = ref<{ refresh: () => void, pause: () => void } | null>(null)
 const newsLoading = ref(false)
@@ -85,6 +90,13 @@ let unlistenClose: (() => void) | undefined
 let unlistenRecovery: (() => void) | undefined
 let retainedStateUntil = 0
 const panelLifecycle = ref<'active' | 'reclaimed' | 'retained' | 'hidden'>('reclaimed')
+const monitor = useMonitor(() => panelLifecycle.value === 'active')
+const editingPrice = ref(false)
+const focusAlert = ref<Alert>()
+const detailStar = computed(() => monitor.byCode.get(selectedQuote.value?.code ?? ''))
+watch(detailStar, (star) => {
+  if (!star) editingPrice.value = false
+})
 const hiddenForPlayback = computed(() => panelLifecycle.value === 'hidden')
 let dismissRevision = 0
 let closeInProgress = false
@@ -123,7 +135,13 @@ const detailTabs: readonly { mode: DetailMode, label: string }[] = [
   { mode: 'day-k', label: 'panelText.panel.daily' },
 ]
 
-const activeGroup = computed(() => watchlistStore.groups.find(group => group.id === activeGroupId.value)
+const groupsForPanel = computed(() => {
+  const groups = watchlistStore.groups
+  const codes = monitor.stars.map(star => star.code).filter(code => watchlistStore.codes.includes(code))
+  if (!codes.length) return groups
+  return [{ id: '__monitor-stars', name: '★', codes }, ...groups]
+})
+const activeGroup = computed(() => groupsForPanel.value.find(group => group.id === activeGroupId.value)
   ?? watchlistStore.groups[0])
 
 const displayQuotes = computed(() => {
@@ -159,7 +177,11 @@ const detailPrice = computed(() => {
   const latestTrend = (intradaySeries.value ?? trendSeries.value)?.points.at(-1)?.close
   return latestTrend && latestTrend > 0 ? latestTrend : selectedQuote.value?.now ?? 0
 })
-const detailPercent = computed(() => selectedQuote.value?.percent ?? 0)
+const detailPercent = computed(() => {
+  const prev = intradaySeries.value?.preClose
+  if (focusAlert.value && prev && prev > 0) return detailPrice.value / prev - 1
+  return selectedQuote.value?.percent ?? 0
+})
 const detailLastTimestamp = computed(() => (intradaySeries.value ?? trendSeries.value)?.points.at(-1)?.timestamp ?? '')
 const detailTabLabel = computed(() => {
   if (detailMode.value === 'intraday') return t('panelText.panel.intraday')
@@ -182,10 +204,11 @@ const detailSourceLabel = computed(() => {
 })
 const detailSourceTitle = computed(() => t('panelText.panel.source', { source: detailSourceLabel.value }))
 
-watch(() => watchlistStore.groups, (groups) => {
+watch(() => groupsForPanel.value.map(group => group.id), () => {
+  const groups = groupsForPanel.value
   if (groups.some(group => group.id === activeGroupId.value)) return
 
-  activeGroupId.value = groups[0]?.id ?? ''
+  activeGroupId.value = watchlistStore.groups[0]?.id ?? ''
 }, { deep: true, immediate: true })
 
 watch(() => watchlistStore.scope, () => {
@@ -193,6 +216,9 @@ watch(() => watchlistStore.scope, () => {
   newsLoading.value = false
 })
 watch(activeGroupId, resetIdleFade)
+watch(() => monitor.stars.map(s => s.code).join(','), () => {
+  if (activeGroupId.value === '__monitor-stars' || !monitor.stars.length) void refreshIfVisible()
+})
 watch(() => [
   watchlistStore.panel.fadeDelaySeconds,
   watchlistStore.panel.dimmedOpacity,
@@ -418,7 +444,7 @@ function scheduleAutoRefresh(token: number) {
 }
 
 async function runAutoRefresh() {
-  if (panelMode.value !== 'market' || !isTradingSession()) return
+  if ((panelMode.value !== 'market' && !(panelMode.value === 'monitor' && selectedQuote.value)) || !isTradingSession()) return
   if (!await appWindow.isVisible()) return
 
   const quote = selectedQuote.value
@@ -652,9 +678,9 @@ function togglePinned() {
   setPinMode(pinMode.value === 'normal' ? 'pinned' : pinMode.value === 'pinned' ? 'pinned-opaque' : 'normal')
 }
 
-function setPanelMode(mode: 'market' | 'news' | 'fun') {
+function setPanelMode(mode: 'market' | 'monitor' | 'news' | 'fun') {
   if (mode === 'news' && selectedQuote.value) initialNewsSecurityCode.value = selectedQuote.value.code
-  if (mode === 'news') closeDetail()
+  if (mode === 'news' || (mode !== panelMode.value && (mode === 'monitor' || panelMode.value === 'monitor'))) closeDetail()
   panelMode.value = mode
   resetIdleFade()
 }
@@ -676,6 +702,10 @@ function startCornerResize(event: PointerEvent, corner: typeof resizeCorners[num
 }
 
 function handleRefresh() {
+  if (panelMode.value === 'monitor' && !selectedQuote.value) {
+    void monitor.refresh()
+    return
+  }
   if (panelMode.value === 'fun') {
     funPanelRef.value?.refresh()
     return
@@ -761,6 +791,8 @@ function setPinMode(value: PinMode) {
 }
 
 function closeDetail() {
+  editingPrice.value = false
+  focusAlert.value = undefined
   detailRequestId += 1
   detailAbortController?.abort()
   detailAbortController = undefined
@@ -774,6 +806,15 @@ function closeDetail() {
   chartHover.value = undefined
   detailLoading.value = false
   detailMode.value = 'intraday'
+}
+
+function openAlert(event: Alert) {
+  const star = monitor.byCode.get(event.code)
+  const price = star?.price || event.price
+  const prev = star?.prev || event.price / (1 + event.percent / 100)
+  openDetail({ code: event.code, name: event.name, now: price, high: price, low: price, yesterday: prev, percent: price / prev - 1 })
+  focusAlert.value = event
+  if (exchangeStamp(event.at).slice(0, 10) !== exchangeStamp(Date.now()).slice(0, 10)) detailMode.value = 'five-day'
 }
 
 function openDetail(quote: StockQuote) {
@@ -1029,6 +1070,13 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
     minuteToX(dayIndexByDate.get(point.date) ?? 0, sessionMinuteOffset(point.time))
   const toY = (value: number) => CHART_PADDING_Y + (max - value) / range * innerHeight
   const pointXs = points.map(toX)
+  const marks = new Map(points.map((point, i) => [`${point.date} ${point.time.slice(0, 5)}`, i]))
+  const markers = monitor.events.flatMap((event) => {
+    if (event.code !== selectedQuote.value?.code) return []
+    const index = marks.get(exchangeStamp(event.at))
+    if (index === undefined) return []
+    return [{ id: event.id, x: pointXs[index]!, y: toY(points[index]!.close), active: event.id === focusAlert.value?.id }]
+  })
   const buildPath = (selector: (point: IntradayPoint) => number) => points
     .map((point, index) => `${index === 0 ? 'M' : 'L'} ${pointXs[index]!.toFixed(2)} ${toY(selector(point)).toFixed(2)}`)
     .join(' ')
@@ -1047,6 +1095,7 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
     : []
 
   return {
+    markers,
     closePath: buildPath(point => point.close),
     averagePath: buildPath(point => point.average),
     min,
@@ -1132,6 +1181,13 @@ function buildKlineChart(klines: StockKline[]) {
         {{ t('panelText.panel.market') }}
       </button>
       <button
+        :class="{ active: panelMode === 'monitor', unread: monitor.unread }"
+        type="button"
+        @click.stop="setPanelMode('monitor')"
+      >
+        {{ monitor.zh ? '盯盘' : 'Alerts' }}
+      </button>
+      <button
         :class="{ active: panelMode === 'news' }"
         type="button"
         @click.stop="setPanelMode('news')"
@@ -1209,7 +1265,7 @@ function buildKlineChart(klines: StockKline[]) {
         @wheel.stop="handleGroupTabsWheel"
       >
         <button
-          v-for="group in watchlistStore.groups"
+          v-for="group in groupsForPanel"
           :key="group.id"
           :aria-selected="activeGroup?.id === group.id"
           class="group-tab"
@@ -1224,6 +1280,14 @@ function buildKlineChart(klines: StockKline[]) {
       </nav>
     </header>
 
+    <MonitorPanel
+      v-if="panelMode === 'monitor'"
+      v-show="!selectedQuote"
+      :key="watchlistStore.scope"
+      :active="panelLifecycle === 'active' && !selectedQuote"
+      :monitor="monitor"
+      @detail="openAlert"
+    />
     <section
       v-if="panelMode === 'news'"
       class="news-view"
@@ -1276,43 +1340,94 @@ function buildKlineChart(klines: StockKline[]) {
           ‹
         </button>
         <div class="detail-title">
-          <strong>{{ selectedQuote.name }}</strong>
+          <div class="detail-name">
+            <button
+              v-if="monitor.data && watchlistStore.codes.includes(selectedQuote.code)"
+              :aria-label="monitor.zh ? '星标盯盘' : 'Star for alerts'"
+              :aria-pressed="!!detailStar"
+              class="monitor-action star"
+              :disabled="monitor.busy"
+              type="button"
+              @click.stop="monitor.toggleStar(selectedQuote.code)"
+              @pointerdown.stop
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+              >
+                <path d="m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1Z" />
+              </svg>
+            </button>
+            <strong>{{ selectedQuote.name }}</strong>
+          </div>
           <span>{{ selectedQuote.code }}<template v-if="detailLastTimestamp"> · {{ detailLastTimestamp }}</template></span>
         </div>
+        <nav
+          :aria-label="t('panelText.panel.chartPeriod')"
+          class="detail-tabs"
+          role="tablist"
+        >
+          <button
+            v-for="tab in detailTabs"
+            :key="tab.mode"
+            :aria-selected="detailMode === tab.mode"
+            class="detail-tab"
+            :class="{ active: detailMode === tab.mode }"
+            role="tab"
+            type="button"
+            @click.stop="selectDetailMode(tab.mode)"
+            @pointerdown.stop
+          >
+            {{ t(tab.label) }}
+          </button>
+        </nav>
+      </header>
+
+      <div class="detail-summary">
+        <strong>{{ formatPrice(detailPrice) }}</strong>
         <span
+          class="detail-change"
+          :class="quoteClass({ ...selectedQuote, percent: detailPercent })"
+        >{{ formatPercent(detailPercent) }}</span>
+        <button
+          v-if="detailStar"
+          :aria-expanded="editingPrice"
+          :aria-label="monitor.zh ? '到价提醒' : 'Price alerts'"
+          class="monitor-action bell"
+          type="button"
+          @click="editingPrice = !editingPrice"
+        >
+          <i class="i-lucide:bell" />{{ detailStar.targets.length || '' }}
+        </button>
+        <span
+          v-if="focusAlert"
+          class="event-time"
+        >{{ exchangeStamp(focusAlert.at).slice(5) }} · {{ priceText(focusAlert.price) }}</span>
+        <span
+          v-if="detailSourceLabel"
           class="detail-source"
           :title="detailSourceTitle"
         >
           {{ detailSourceLabel }}
         </span>
-      </header>
-
-      <nav
-        :aria-label="t('panelText.panel.chartPeriod')"
-        class="detail-tabs"
-        role="tablist"
-      >
-        <button
-          v-for="tab in detailTabs"
-          :key="tab.mode"
-          :aria-selected="detailMode === tab.mode"
-          class="detail-tab"
-          :class="{ active: detailMode === tab.mode }"
-          role="tab"
-          type="button"
-          @click.stop="selectDetailMode(tab.mode)"
-          @pointerdown.stop
-        >
-          {{ t(tab.label) }}
-        </button>
-      </nav>
-
-      <div class="detail-summary">
-        <strong>{{ formatPrice(detailPrice) }}</strong>
-        <span :class="quoteClass(selectedQuote)">{{ formatPercent(detailPercent) }}</span>
-        <small>{{ detailTabLabel }}</small>
       </div>
 
+      <div
+        v-if="editingPrice && detailStar"
+        class="price-editor"
+      >
+        <PriceTargets
+          :key="detailStar.code"
+          :code="detailStar.code"
+          :monitor="monitor"
+        />
+      </div>
+      <div
+        v-if="monitor.notice && monitor.data"
+        class="event-time"
+      >
+        {{ monitor.notice }}
+      </div>
       <div
         v-if="detailLoading && !detailReady"
         class="detail-status"
@@ -1370,6 +1485,14 @@ function buildKlineChart(klines: StockKline[]) {
             :d="detailChart.closePath"
           />
         </svg>
+        <div class="chart-marks">
+          <i
+            v-for="mark in detailChart.markers"
+            :key="mark.id"
+            :class="{ active: mark.active }"
+            :style="{ left: `${mark.x / CHART_WIDTH * 100}%`, top: `${mark.y / CHART_HEIGHT * 100}%` }"
+          />
+        </div>
         <div class="chart-labels">
           <span>{{ formatChartPrice(detailChart.max) }}</span>
           <span>{{ formatChartPrice(detailChart.min) }}</span>
@@ -1473,6 +1596,7 @@ function buildKlineChart(klines: StockKline[]) {
       </div>
     </section>
 
+    <template v-else-if="panelMode === 'monitor'" />
     <section
       v-else-if="watchlistStore.totalCodes === 0"
       class="empty-state"
@@ -1623,7 +1747,7 @@ function buildKlineChart(klines: StockKline[]) {
   height: 26px;
   min-height: 26px;
   flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(3, 24px);
+  grid-template-columns: repeat(4, minmax(0, 1fr)) repeat(3, 24px);
   gap: var(--tab-gap);
   padding-top: 1px;
   padding-bottom: 3px;
@@ -1632,13 +1756,88 @@ function buildKlineChart(klines: StockKline[]) {
   user-select: none;
 }
 
+.mode-tabs .unread {
+  position: relative;
+}
+.mode-tabs .unread::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 4px;
+  height: 4px;
+  pointer-events: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.monitor-action {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--panel-caption);
+}
+.detail-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.monitor-action.star {
+  width: 12px;
+  height: 13px;
+}
+.monitor-action.star svg {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  fill: none;
+}
+.monitor-action.star[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.monitor-action.bell {
+  align-self: center;
+  min-width: 18px;
+  min-height: 17px;
+  font-size: 10px;
+}
+.bell i {
+  font-size: 12px;
+}
+.monitor-action:hover,
+.monitor-action[aria-pressed='true'],
+.monitor-action[aria-expanded='true'] {
+  color: var(--panel-selected);
+}
+.event-time {
+  font-size: 8px;
+  color: var(--panel-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.price-editor {
+  flex: none;
+  max-height: 42%;
+  overflow: auto;
+  font-size: 10px;
+  padding: 1px 2px;
+}
 .mode-tabs:active {
   cursor: grabbing;
 }
 
 .mode-tabs button {
   overflow: hidden;
-  padding: 2px 5px;
+  padding: 2px 2px;
   border: 0;
   border-radius: 7px;
   background: rgb(var(--panel-tint-rgb) / 7%);
@@ -1742,8 +1941,8 @@ function buildKlineChart(klines: StockKline[]) {
 
 .detail-source {
   flex: none;
-  align-self: flex-end;
-  margin: 0 2px 1px 3px;
+  align-self: center;
+  margin-left: auto;
   padding: 1px 4px;
   border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
   border-radius: 4px;
@@ -1755,9 +1954,11 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .detail-tabs {
-  display: flex;
-  min-height: 21px;
+  display: grid;
+  box-sizing: border-box;
+  min-height: 23px;
   flex: none;
+  grid-template-columns: repeat(3, 1fr);
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
@@ -1765,8 +1966,7 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .detail-tab {
-  flex: 1;
-  padding: 3px 5px;
+  padding: 3px 6px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -1775,6 +1975,7 @@ function buildKlineChart(klines: StockKline[]) {
   font: inherit;
   font-size: 9px;
   line-height: 1.05;
+  white-space: nowrap;
 }
 
 .detail-tab.active {
@@ -1798,15 +1999,9 @@ function buildKlineChart(klines: StockKline[]) {
   line-height: 1;
 }
 
-.detail-summary span {
+.detail-change {
   font-size: 9px;
   font-variant-numeric: tabular-nums;
-}
-
-.detail-summary small {
-  margin-left: auto;
-  color: var(--panel-axis);
-  font-size: 8px;
 }
 
 .detail-status {
@@ -1843,6 +2038,25 @@ function buildKlineChart(klines: StockKline[]) {
   padding: 1px 0 13px;
 }
 
+.chart-marks {
+  pointer-events: none;
+  position: absolute;
+  inset: 1px 0 13px;
+}
+.chart-marks i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--panel-surface);
+  background: var(--panel-selected);
+}
+.chart-marks i.active {
+  width: 6px;
+  height: 6px;
+  z-index: 1;
+}
 .price-chart {
   display: block;
   width: 100%;
@@ -1915,7 +2129,7 @@ function buildKlineChart(klines: StockKline[]) {
   justify-content: space-between;
   padding: 0 1px 13px 0;
   color: var(--panel-axis);
-  font-size: 7px;
+  font-size: 8px;
   line-height: 1;
   pointer-events: none;
 }
@@ -1928,7 +2142,7 @@ function buildKlineChart(klines: StockKline[]) {
   display: flex;
   justify-content: space-between;
   color: var(--panel-axis);
-  font-size: 7px;
+  font-size: 8px;
   line-height: 1;
   pointer-events: none;
 }
@@ -1940,7 +2154,7 @@ function buildKlineChart(klines: StockKline[]) {
   left: 0;
   height: 10px;
   color: var(--panel-axis);
-  font-size: 7px;
+  font-size: 8px;
   line-height: 1;
   pointer-events: none;
 }
@@ -1979,7 +2193,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .chart-tooltip strong {
   overflow: hidden;
-  font-size: 8px;
+  font-size: 9px;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
   text-overflow: ellipsis;
@@ -1987,7 +2201,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .chart-tooltip span {
   color: var(--panel-caption);
-  font-size: 7px;
+  font-size: 8px;
   line-height: 1.1;
 }
 

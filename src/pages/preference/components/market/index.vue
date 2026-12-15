@@ -8,6 +8,7 @@ import type { SecurityCandidate } from '@/market/marketService'
 import type { CloudWatchlistResult } from '@/market/watchlistSync'
 import type { WatchlistGroup } from '@/stores/watchlist'
 
+import { useMonitor } from '@/composables/useMonitor'
 import { fetchQuotes, searchSecurityCandidates } from '@/market/marketService'
 import {
   confirmWatchlistPush,
@@ -16,21 +17,27 @@ import {
   hasWatchlistDifference,
   resumeWatchlistSync,
   WatchlistConflictError,
+  watchlistPushErrorKey,
   watchlistSyncError,
 } from '@/market/watchlistSync'
 import { useMarketStore } from '@/stores/market'
 import { MAX_WATCHLIST_GROUPS, MAX_WATCHLIST_SIZE, useWatchlistStore } from '@/stores/watchlist'
 
 import { marketMessages } from './marketMessages'
+import MonitorSettings from './MonitorSettings.vue'
 import { useWatchlistDrag } from './watchlistDrag'
 
 const { t } = useI18n({ useScope: 'local', messages: marketMessages })
 const watchlist = useWatchlistStore()
 const market = useMarketStore()
+const monitor = useMonitor(() => true)
+const watching = ref(false)
 const groups = computed(() => watchlist.groups)
+const groupLimitReached = computed(() => groups.value.length >= MAX_WATCHLIST_GROUPS)
 const selectedId = ref('')
 const selected = computed(() => groups.value.find(group => group.id === selectedId.value))
 const groupName = ref('')
+const groupList = ref<HTMLUListElement>()
 const renaming = ref(false)
 const renameDraft = ref('')
 const renameInput = ref<HTMLInputElement>()
@@ -78,21 +85,23 @@ function validationError(error: string) {
   switch (error) {
     case '请输入分组名称':
     case '分组名称不能为空': return t('requiredGroup')
+    case `最多创建 ${MAX_WATCHLIST_GROUPS} 个分组`: return t('groupLimit', { count: MAX_WATCHLIST_GROUPS })
     case '已经有同名分组': return t('duplicateGroup')
     case '至少保留一个分组': return t('keepGroup')
     case '这个代码已经在当前分组中': return t('duplicateCode')
-    case `最多创建 ${MAX_WATCHLIST_GROUPS} 个分组`: return t('groupLimit', { count: MAX_WATCHLIST_GROUPS })
     case `自选列表最多保存 ${MAX_WATCHLIST_SIZE} 只股票或基金`: return t('codeLimit', { count: MAX_WATCHLIST_SIZE })
     default: return error
   }
 }
 
-function addGroup() {
+async function addGroup() {
   const error = watchlist.addGroup(groupName.value)
   groupError.value = validationError(error)
   if (error) return
   groupName.value = ''
   selectedId.value = groups.value.at(-1)!.id
+  await nextTick()
+  if (groupList.value) groupList.value.scrollTop = groupList.value.scrollHeight
 }
 
 async function editName(group: WatchlistGroup) {
@@ -256,7 +265,8 @@ async function confirmSync() {
       cloud.value = error.cloudState
       message.warning(t('conflict'))
     } else {
-      message.error(error instanceof Error ? error.message : String(error))
+      const key = watchlistPushErrorKey(error)
+      message.error(key ? t(key, { count: MAX_WATCHLIST_GROUPS }) : error instanceof Error ? error.message : String(error))
     }
   } finally {
     syncBusy.value = false
@@ -269,344 +279,441 @@ async function confirmSync() {
     class="market"
     :inert="!watchlist.scope"
   >
-    <section class="settings-group sync">
-      <div class="settings-row sync-row">
-        <h2>{{ t('sync') }}</h2>
-        <div class="sync-actions">
-          <button
-            :aria-label="t('pull')"
-            class="settings-button icon"
-            :disabled="syncBusy"
-            :title="t('pull')"
-            @click="openSync('pull')"
-          >
-            <i
-              aria-hidden="true"
-              class="i-lucide:cloud-download"
-            />
-          </button>
-          <button
-            :aria-label="t('push')"
-            class="settings-button icon"
-            :disabled="syncBusy"
-            :title="t('push')"
-            @click="openSync('push')"
-          >
-            <i
-              aria-hidden="true"
-              class="i-lucide:cloud-upload"
-            />
-          </button>
-          <button
-            :aria-label="t('openWeb')"
-            class="settings-button icon"
-            :title="t('openWeb')"
-            @click="openWatchlistPage"
-          >
-            <i
-              aria-hidden="true"
-              class="i-lucide:external-link"
-            />
-          </button>
-        </div>
-      </div>
-      <p
-        v-if="watchlistSyncError"
-        class="feedback"
-        role="alert"
-      >
-        {{ t('conflict') }}
-      </p>
-    </section>
-
-    <div
-      ref="watchlistRoot"
-      class="watchlist"
-      :class="{ dragging: active }"
+    <nav
+      class="appearance-tabs"
+      role="tablist"
     >
-      <section class="list-panel">
-        <header class="list-heading">
-          <h2>{{ t('groups') }}</h2><span class="count">{{ groups.length }}</span>
-        </header>
-        <ul
-          class="group-list"
-          data-watchlist-groups
-        >
-          <li
-            v-for="(group, index) in groups"
-            :key="group.id"
-            class="group-row"
-            :class="[groupCue(group.id, index), { selected: selectedId === group.id, source: active?.kind === 'group' && active.groupId === group.id }]"
-            :data-watchlist-group="group.id"
-          >
-            <span
-              aria-hidden="true"
-              class="handle"
-              :class="{ inactive: groups.length < 2 }"
-              @dragstart.prevent
-              @pointerdown="start($event, { kind: 'group', groupId: group.id })"
-            ><i class="i-lucide:grip-vertical" /></span>
+      <button
+        :aria-selected="!watching"
+        role="tab"
+        type="button"
+        @click="watching = false"
+      >
+        {{ monitor.zh ? '自选管理' : 'Watchlist' }}
+      </button>
+      <button
+        :aria-selected="watching"
+        role="tab"
+        type="button"
+        @click="watching = true; monitor.refresh()"
+      >
+        {{ monitor.zh ? '盯盘' : 'Alerts' }}
+      </button>
+    </nav>
+    <p
+      v-if="monitor.notice && (watching || monitor.data)"
+      class="monitor-note"
+      role="status"
+    >
+      {{ monitor.notice }}
+    </p>
+    <MonitorSettings
+      v-if="watching"
+      :key="watchlist.scope"
+      :monitor="monitor"
+      :names="quoteNames"
+    />
+    <template v-else>
+      <section class="settings-group sync">
+        <div class="settings-row sync-row">
+          <h2>{{ t('sync') }}</h2>
+          <div class="sync-actions">
             <button
-              :aria-current="selectedId === group.id"
-              class="select-group"
-              type="button"
-              @click="selectedId = group.id"
-            >
-              <span>{{ group.name }}</span><span class="count">{{ group.codes.length }}</span>
-            </button>
-          </li>
-        </ul>
-        <form
-          class="create-group"
-          @submit.prevent="addGroup"
-        >
-          <input
-            v-model="groupName"
-            :aria-label="t('newGroup')"
-            class="settings-input"
-            maxlength="20"
-            :placeholder="t('newGroup')"
-          >
-          <button
-            :aria-label="t('addGroup')"
-            class="settings-button icon"
-            :disabled="groups.length >= MAX_WATCHLIST_GROUPS || !groupName.trim()"
-          >
-            <i
-              aria-hidden="true"
-              class="i-lucide:plus"
-            />
-          </button>
-        </form>
-        <p
-          v-if="groupError"
-          class="feedback"
-          role="alert"
-        >
-          {{ groupError }}
-        </p>
-      </section>
-
-      <section class="list-panel details">
-        <template v-if="selected">
-          <header class="list-heading">
-            <form
-              v-if="renaming"
-              class="rename-form"
-              @submit.prevent="saveName(selected)"
-            >
-              <input
-                ref="renameInput"
-                v-model="renameDraft"
-                :aria-label="t('newGroup')"
-                class="settings-input"
-                maxlength="20"
-                @keydown.esc.prevent="renaming = false"
-              >
-              <button
-                :aria-label="t('save')"
-                class="icon"
-              >
-                <i
-                  aria-hidden="true"
-                  class="i-lucide:check"
-                />
-              </button>
-              <button
-                :aria-label="t('cancel')"
-                class="icon"
-                type="button"
-                @click="renaming = false"
-              >
-                <i
-                  aria-hidden="true"
-                  class="i-lucide:x"
-                />
-              </button>
-            </form>
-            <template v-else>
-              <h2>{{ selected.name }}</h2><span class="count">{{ selected.codes.length }}</span>
-              <button
-                :aria-label="t('rename', { item: selected.name })"
-                class="icon"
-                @click="editName(selected)"
-              >
-                <i
-                  aria-hidden="true"
-                  class="i-lucide:pencil"
-                />
-              </button>
-              <button
-                :aria-label="t('remove', { item: selected.name })"
-                class="icon remove-group"
-                :disabled="groups.length <= 1"
-                @click="deleteId = selected.id"
-              >
-                <i
-                  aria-hidden="true"
-                  class="i-lucide:x"
-                />
-              </button>
-            </template>
-          </header>
-          <form
-            class="search"
-            @submit.prevent="search"
-          >
-            <input
-              v-model="query"
-              :aria-label="t('query')"
-              class="settings-input"
-              maxlength="32"
-              :placeholder="t('query')"
-            >
-            <button
-              :aria-label="t('search')"
+              :aria-label="t('pull')"
               class="settings-button icon"
-              :disabled="searching || !query.trim()"
+              :disabled="syncBusy"
+              :title="t('pull')"
+              @click="openSync('pull')"
             >
               <i
                 aria-hidden="true"
-                :class="searching ? 'i-lucide:loader-circle spinning' : 'i-lucide:search'"
+                class="i-lucide:cloud-download"
               />
             </button>
-          </form>
-          <p
-            v-if="searchMessage"
-            class="feedback"
-            role="status"
-          >
-            {{ searchMessage }}
-          </p>
-          <ul
-            v-if="candidates.length"
-            class="candidates"
-          >
-            <li
-              v-for="candidate in candidates"
-              :key="candidate.code"
+            <button
+              :aria-label="t('push')"
+              class="settings-button icon"
+              :disabled="syncBusy"
+              :title="t('push')"
+              @click="openSync('push')"
             >
-              <button
-                class="candidate"
-                type="button"
-                @click="addCandidate(candidate, selected.id)"
-              >
-                <span>{{ candidate.name }}</span><code>{{ candidate.code }}</code><i
-                  aria-hidden="true"
-                  class="i-lucide:plus"
-                />
-              </button>
-            </li>
-          </ul>
-          <div
-            v-if="selected.codes.length"
-            class="stock-head"
-          >
-            <span>{{ t('name') }}</span><span>{{ t('code') }}</span>
+              <i
+                aria-hidden="true"
+                class="i-lucide:cloud-upload"
+              />
+            </button>
+            <button
+              :aria-label="t('openWeb')"
+              class="settings-button icon"
+              :title="t('openWeb')"
+              @click="openWatchlistPage"
+            >
+              <i
+                aria-hidden="true"
+                class="i-lucide:external-link"
+              />
+            </button>
           </div>
+        </div>
+        <p
+          v-if="watchlistSyncError"
+          class="feedback"
+          role="alert"
+        >
+          {{ t(watchlistSyncError, { count: MAX_WATCHLIST_GROUPS }) }}
+        </p>
+      </section>
+
+      <div
+        ref="watchlistRoot"
+        class="watchlist"
+        :class="{ dragging: active }"
+      >
+        <section class="list-panel">
+          <header class="list-heading">
+            <h2>{{ t('groups') }}</h2><span class="count">{{ groups.length }} / {{ MAX_WATCHLIST_GROUPS }}</span>
+          </header>
           <ul
-            class="code-list"
-            :data-watchlist-codes="selected.id"
+            ref="groupList"
+            class="group-list"
+            data-watchlist-groups
           >
             <li
-              v-for="(code, index) in selected.codes"
-              :key="code"
-              class="stock-row"
-              :class="[codeCue(selected.id, code, index), { source: active?.kind === 'code' && active.groupId === selected.id && active.code === code }]"
-              :data-watchlist-code="code"
+              v-for="(group, index) in groups"
+              :key="group.id"
+              class="group-row"
+              :class="[groupCue(group.id, index), { selected: selectedId === group.id, source: active?.kind === 'group' && active.groupId === group.id }]"
+              :data-watchlist-group="group.id"
             >
               <span
                 aria-hidden="true"
                 class="handle"
-                :class="{ inactive: selected.codes.length < 2 }"
+                :class="{ inactive: groups.length < 2 }"
                 @dragstart.prevent
-                @pointerdown="start($event, { kind: 'code', groupId: selected.id, code })"
+                @pointerdown="start($event, { kind: 'group', groupId: group.id })"
               ><i class="i-lucide:grip-vertical" /></span>
-              <span class="security-name">{{ quoteNames[code] || '—' }}</span><code>{{ code }}</code>
               <button
-                :aria-label="t('remove', { item: code })"
-                class="icon remove-code"
-                data-watchlist-remove
-                @click="watchlist.removeCode(selected.id, code)"
+                :aria-current="selectedId === group.id"
+                class="select-group"
+                type="button"
+                @click="selectedId = group.id"
+              >
+                <span>{{ group.name }}</span><span class="count">{{ group.codes.length }}</span>
+              </button>
+            </li>
+          </ul>
+          <form
+            class="create-group"
+            @submit.prevent="addGroup"
+          >
+            <input
+              v-model="groupName"
+              :aria-label="t('newGroup')"
+              class="settings-input"
+              :disabled="groupLimitReached"
+              maxlength="20"
+              :placeholder="groupLimitReached ? t('groupLimit', { count: MAX_WATCHLIST_GROUPS }) : t('newGroup')"
+            >
+            <button
+              :aria-label="t('addGroup')"
+              class="settings-button icon"
+              :disabled="groupLimitReached || !groupName.trim()"
+            >
+              <i
+                aria-hidden="true"
+                class="i-lucide:plus"
+              />
+            </button>
+          </form>
+          <p
+            v-if="groupError"
+            class="feedback"
+            role="alert"
+          >
+            {{ groupError }}
+          </p>
+        </section>
+
+        <section class="list-panel details">
+          <template v-if="selected">
+            <header class="list-heading">
+              <form
+                v-if="renaming"
+                class="rename-form"
+                @submit.prevent="saveName(selected)"
+              >
+                <input
+                  ref="renameInput"
+                  v-model="renameDraft"
+                  :aria-label="t('newGroup')"
+                  class="settings-input"
+                  maxlength="20"
+                  @keydown.esc.prevent="renaming = false"
+                >
+                <button
+                  :aria-label="t('save')"
+                  class="icon"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="i-lucide:check"
+                  />
+                </button>
+                <button
+                  :aria-label="t('cancel')"
+                  class="icon"
+                  type="button"
+                  @click="renaming = false"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="i-lucide:x"
+                  />
+                </button>
+              </form>
+              <template v-else>
+                <h2>{{ selected.name }}</h2><span class="count">{{ selected.codes.length }}</span>
+                <button
+                  :aria-label="t('rename', { item: selected.name })"
+                  class="icon"
+                  @click="editName(selected)"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="i-lucide:pencil"
+                  />
+                </button>
+                <button
+                  :aria-label="t('remove', { item: selected.name })"
+                  class="icon remove-group"
+                  :disabled="groups.length <= 1"
+                  @click="deleteId = selected.id"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="i-lucide:x"
+                  />
+                </button>
+              </template>
+            </header>
+            <form
+              class="search"
+              @submit.prevent="search"
+            >
+              <input
+                v-model="query"
+                :aria-label="t('query')"
+                class="settings-input"
+                maxlength="32"
+                :placeholder="t('query')"
+              >
+              <button
+                :aria-label="t('search')"
+                class="settings-button icon"
+                :disabled="searching || !query.trim()"
               >
                 <i
                   aria-hidden="true"
-                  class="i-lucide:x"
+                  :class="searching ? 'i-lucide:loader-circle spinning' : 'i-lucide:search'"
                 />
               </button>
-            </li>
-            <li
-              v-if="!selected.codes.length"
-              class="empty"
+            </form>
+            <p
+              v-if="searchMessage"
+              class="feedback"
+              role="status"
             >
-              {{ t('empty') }}
-            </li>
-          </ul>
-        </template>
-        <p
-          v-else
-          class="empty"
-        >
-          {{ t('emptyGroups') }}
-        </p>
-      </section>
-      <span
-        class="sr-status"
-        role="status"
-      >{{ announcement === 'cancelled' ? t('cancelled') : announcement ? t('moved', announcement) : '' }}</span>
-    </div>
-
-    <Modal
-      :cancel-text="t('cancel')"
-      :ok-button-props="{ danger: true }"
-      :ok-text="t('deleteGroup')"
-      :open="!!deletion"
-      :title="t('deleteGroup')"
-      @cancel="deleteId = ''"
-      @ok="deleteGroup"
-    >
-      <p v-if="deletion">
-        {{ t('deleteConfirm', { name: deletion.name, count: deletion.codes.length }) }}
-      </p>
-    </Modal>
-    <Modal
-      v-model:open="syncOpen"
-      :cancel-text="t('cancel')"
-      :confirm-loading="syncBusy"
-      :ok-button-props="{ danger: true, disabled: !cloud }"
-      :ok-text="t(direction)"
-      :title="t(direction === 'pull' ? 'pullReview' : 'pushReview')"
-      @ok="confirmSync"
-    >
-      <template v-if="diff">
-        <p>{{ t('local') }} · {{ t('counts', { groups: diff.localGroups, codes: diff.localCodes }) }}</p>
-        <p>{{ t('cloud') }} · {{ t('counts', { groups: diff.cloudGroups, codes: diff.cloudCodes }) }}</p>
-        <dl
-          v-if="differences.length"
-          class="diff-list"
-        >
-          <template
-            v-for="entry in differences"
-            :key="entry.key"
-          >
-            <dt>{{ t(entry.key) }}</dt><dd>{{ entry.items.join(', ') }}</dd>
+              {{ searchMessage }}
+            </p>
+            <ul
+              v-if="candidates.length"
+              class="candidates"
+            >
+              <li
+                v-for="candidate in candidates"
+                :key="candidate.code"
+              >
+                <button
+                  class="candidate"
+                  type="button"
+                  @click="addCandidate(candidate, selected.id)"
+                >
+                  <span>{{ candidate.name }}</span><code>{{ candidate.code }}</code><i
+                    aria-hidden="true"
+                    class="i-lucide:plus"
+                  />
+                </button>
+              </li>
+            </ul>
+            <div
+              v-if="selected.codes.length"
+              class="stock-head"
+            >
+              <span>{{ t('name') }}</span><span>{{ t('code') }}</span>
+            </div>
+            <ul
+              class="code-list"
+              :data-watchlist-codes="selected.id"
+            >
+              <li
+                v-for="(code, index) in selected.codes"
+                :key="code"
+                class="stock-row"
+                :class="[codeCue(selected.id, code, index), { source: active?.kind === 'code' && active.groupId === selected.id && active.code === code }]"
+                :data-watchlist-code="code"
+              >
+                <span
+                  aria-hidden="true"
+                  class="handle"
+                  :class="{ inactive: selected.codes.length < 2 }"
+                  @dragstart.prevent
+                  @pointerdown="start($event, { kind: 'code', groupId: selected.id, code })"
+                ><i class="i-lucide:grip-vertical" /></span>
+                <span class="security-name">{{ quoteNames[code] || '—' }}</span><code>{{ code }}</code>
+                <button
+                  :aria-label="monitor.zh ? '星标盯盘' : 'Star for alerts'"
+                  :aria-pressed="monitor.byCode.has(code)"
+                  class="icon star"
+                  :disabled="monitor.busy || !monitor.data"
+                  :title="monitor.notice || (monitor.zh ? '星标盯盘' : 'Star for alerts')"
+                  type="button"
+                  @click="monitor.toggleStar(code)"
+                >
+                  <span aria-hidden="true">{{ monitor.byCode.has(code) ? '★' : '☆' }}</span>
+                </button>
+                <button
+                  :aria-label="t('remove', { item: code })"
+                  class="icon remove-code"
+                  data-watchlist-remove
+                  @click="watchlist.removeCode(selected.id, code)"
+                >
+                  <i
+                    aria-hidden="true"
+                    class="i-lucide:x"
+                  />
+                </button>
+              </li>
+              <li
+                v-if="!selected.codes.length"
+                class="empty"
+              >
+                {{ t('empty') }}
+              </li>
+            </ul>
           </template>
-        </dl>
-        <p
-          v-else
-          class="review-note"
-        >
-          {{ t(hasWatchlistDifference(diff) ? 'structure' : 'same') }}
+          <p
+            v-else
+            class="empty"
+          >
+            {{ t('emptyGroups') }}
+          </p>
+        </section>
+        <span
+          class="sr-status"
+          role="status"
+        >{{ announcement === 'cancelled' ? t('cancelled') : announcement ? t('moved', announcement) : '' }}</span>
+      </div>
+
+      <Modal
+        :cancel-text="t('cancel')"
+        :ok-button-props="{ danger: true }"
+        :ok-text="t('deleteGroup')"
+        :open="!!deletion"
+        :title="t('deleteGroup')"
+        @cancel="deleteId = ''"
+        @ok="deleteGroup"
+      >
+        <p v-if="deletion">
+          {{ t('deleteConfirm', { name: deletion.name, count: deletion.codes.length }) }}
         </p>
-      </template>
-      <p v-else>
-        {{ t('reading') }}
-      </p>
-    </Modal>
+      </Modal>
+      <Modal
+        v-model:open="syncOpen"
+        :cancel-text="t('cancel')"
+        :confirm-loading="syncBusy"
+        :ok-button-props="{ danger: true, disabled: !cloud }"
+        :ok-text="t(direction)"
+        :title="t(direction === 'pull' ? 'pullReview' : 'pushReview')"
+        @ok="confirmSync"
+      >
+        <template v-if="diff">
+          <p>{{ t('local') }} · {{ t('counts', { groups: diff.localGroups, codes: diff.localCodes }) }}</p>
+          <p>{{ t('cloud') }} · {{ t('counts', { groups: diff.cloudGroups, codes: diff.cloudCodes }) }}</p>
+          <dl
+            v-if="differences.length"
+            class="diff-list"
+          >
+            <template
+              v-for="entry in differences"
+              :key="entry.key"
+            >
+              <dt>{{ t(entry.key) }}</dt><dd>{{ entry.items.join(', ') }}</dd>
+            </template>
+          </dl>
+          <p
+            v-else
+            class="review-note"
+          >
+            {{ t(hasWatchlistDifference(diff) ? 'structure' : 'same') }}
+          </p>
+        </template>
+        <p v-else>
+          {{ t('reading') }}
+        </p>
+      </Modal>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.star span {
+  font-size: 17px;
+  line-height: 1;
+}
+.star[aria-pressed='true'] {
+  color: var(--settings-accent);
+}
+.monitor-note {
+  color: var(--settings-danger);
+  font-size: 12px;
+}
+.appearance-tabs {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border: 1px solid var(--settings-line);
+  border-radius: 9px;
+  background: var(--settings-subtle);
+}
+
+.appearance-tabs button {
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--settings-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.appearance-tabs button:hover {
+  background: var(--settings-surface);
+}
+
+.appearance-tabs button[aria-selected='true'] {
+  border-color: var(--settings-line);
+  background: var(--settings-surface);
+  color: var(--settings-accent);
+  font-weight: 650;
+}
+
 .market {
   container-type: inline-size;
   color: var(--settings-ink);
@@ -806,7 +913,7 @@ ul {
 .stock-head,
 .stock-row {
   display: grid;
-  grid-template-columns: 23px minmax(0, 1fr) minmax(68px, 27%) 27px;
+  grid-template-columns: 23px minmax(0, 1fr) minmax(68px, 23%) 27px 27px;
   gap: 4px;
   align-items: center;
   padding-inline: 4px;

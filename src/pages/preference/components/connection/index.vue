@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { emit } from '@tauri-apps/api/event'
 import { InputNumber } from 'antdv-next'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 import ProList from '@/components/pro-list/index.vue'
 import { LISTEN_KEY } from '@/constants'
-import { commitGatewayToken, forgetGatewayToken, keychainEnabled, tokenStored } from '@/market/gatewayToken'
+import { commitGatewayToken, forgetGatewayToken, tokenStored } from '@/market/gatewayToken'
 import { testExternalMarketConnection } from '@/market/marketService'
 import { normalizeBaseUrl, useMarketStore } from '@/stores/market'
 
@@ -16,7 +16,7 @@ const market = useMarketStore()
 const address = ref(market.external.baseUrl)
 const timeoutDraft = ref<number | null>(market.external.timeoutMs)
 const token = ref('')
-const hasToken = computed(() => keychainEnabled ? tokenStored.value : Boolean(market.bearerToken))
+const hasToken = tokenStored
 const tokenBusy = ref(false)
 const testing = ref(false)
 const notice = ref('')

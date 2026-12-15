@@ -4,12 +4,10 @@ import { appDataDir, join } from '@tauri-apps/api/path'
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
 import { ref } from 'vue'
 
-import { clearGatewayToken, loadGatewayToken, saveGatewayToken } from '@/plugins/secret'
-import { useMarketStore } from '@/stores/market'
+import { clearGatewayToken, loadGatewayToken, previewCredentials, saveGatewayToken } from '@/plugins/secret'
+import { selectMarketStorage, useMarketStore } from '@/stores/market'
 
-/** 开发版重编译会反复触发系统授权，因此仅正式构建使用系统凭据库。 */
-export const keychainEnabled = !import.meta.env.DEV
-export const tokenStorageLabel = keychainEnabled ? '系统凭据库' : '本地配置文件（开发模式）'
+let preview = false
 export const tokenStored = ref(false)
 
 /** 写入系统凭据库成功之前保留旧文件，迁移失败不能丢掉现有 Token。 */
@@ -32,9 +30,13 @@ async function removeLegacyToken() {
 }
 
 export async function syncGatewayToken(pinia?: Pinia) {
+  preview = await previewCredentials()
+  selectMarketStorage(preview)
   const store = useMarketStore(pinia)
-  if (!keychainEnabled) {
-    tokenStored.value = Boolean(store.bearerToken.trim())
+  if (preview) {
+    // The preview must never import, clear or migrate release credentials.
+    store.bearerToken = await loadGatewayToken().catch(() => null) ?? ''
+    tokenStored.value = Boolean(store.bearerToken)
     return
   }
 
@@ -80,17 +82,17 @@ export async function syncGatewayToken(pinia?: Pinia) {
 export async function commitGatewayToken(value: string) {
   const trimmed = value.trim()
   if (!trimmed) return
-  if (keychainEnabled) await saveGatewayToken(trimmed)
+  await saveGatewayToken(trimmed)
   useMarketStore().bearerToken = trimmed
   tokenStored.value = true
-  if (keychainEnabled) {
+  if (!preview) {
     await removeLegacyToken().catch(() => {})
   }
 }
 
 export async function forgetGatewayToken() {
-  if (keychainEnabled) await clearGatewayToken()
+  await clearGatewayToken()
   useMarketStore().bearerToken = ''
   tokenStored.value = false
-  if (keychainEnabled) await removeLegacyToken().catch(() => {})
+  if (!preview) await removeLegacyToken().catch(() => {})
 }

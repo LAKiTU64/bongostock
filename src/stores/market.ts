@@ -1,3 +1,5 @@
+import type { Pinia } from 'pinia'
+
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 
@@ -28,7 +30,7 @@ function normalizeTimeout(value: number) {
   return Math.min(30_000, Math.max(1_000, Number.isFinite(value) ? Math.round(value) : 8_000))
 }
 
-export const useMarketStore = defineStore('market', () => {
+function setupMarket() {
   const bearerToken = ref('')
   const external = reactive<MarketStore['external']>({
     baseUrl: DEFAULT_BASE_URL,
@@ -63,9 +65,19 @@ export const useMarketStore = defineStore('market', () => {
     snapshot,
     replaceFromEvent,
   }
-}, {
-  // 正式构建才把 token 从持久化里摘掉（它存在系统凭据库，见 src/market/gatewayToken.ts）。
-  // 开发模式保持明文落盘：tauri dev 每次重编译都会换掉二进制，macOS 会把新二进制
-  // 当成另一个程序，于是反复弹出「请输入登录钥匙串密码」的授权框。
-  ...(import.meta.env?.DEV ? {} : { tauri: { filterKeys: ['bearerToken'] } }),
-})
+}
+
+// Never persist the token in Pinia. A preview gateway URL must not receive the
+// release token on the next launch (or change the release gateway at all).
+const options = { tauri: { filterKeys: ['bearerToken'] } }
+const regular = defineStore('market', setupMarket, options)
+const preview = defineStore('market-preview', setupMarket, options)
+let previewMode = false
+
+export function selectMarketStorage(testing: boolean) {
+  previewMode = testing
+}
+
+export function useMarketStore(pinia?: Pinia) {
+  return previewMode ? preview(pinia) : regular(pinia)
+}

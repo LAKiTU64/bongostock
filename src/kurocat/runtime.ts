@@ -1,4 +1,9 @@
+interface SkinColor { r: number, g: number, b: number, a: number }
+
 export interface KurocatSkin {
+  palette: Record<'body' | 'tail' | 'legs' | 'paws' | 'whiskers' | 'bodyShade' | 'points' | 'pointsMid' | 'outline', SkinColor | null>
+  shape: { tailThickness: number }
+  colorpoint: boolean
   name: string
   renderStyle?: string
   decorations?: { png?: string }[]
@@ -21,12 +26,15 @@ export interface KurocatState {
   headYaw: number
   headPitch: number
   headTilt: number
+  bodyShiftX: number
   bodyTilt: number
   bodySquash: number
   petHead: number
   petBody: number
   eyeGazeX: number
   eyeGazeY: number
+  angerIntensity: number
+  pupilScale: number
   tailPhase: number
   blinkProgress: number
   sleepiness: number
@@ -54,7 +62,18 @@ export interface KurocatState {
 
 export type KeyboardColors = Record<'mouseBody' | 'mouseBorder' | 'wheel' | 'base' | 'deck' | 'key' | 'keyBorder' | 'accent', string> & { darkText?: boolean }
 
+export interface SceneOptions { kbTheme: string, whiteOutline?: boolean }
+
 interface KurocatRenderer {
+  SEAT_ANCHOR: Point
+  getBuild: (skin: KurocatSkin) => { tailWidth: number, crownBaseY: number }
+  projectHead3D: (x: number, y: number, z: number, yaw: number, pitch: number) => Point
+  tailCurve: (x: number, y: number, state: KurocatState, skin: KurocatSkin) => { root: Point, c1: Point, c2: Point, tip: Point }
+  drawEar3D: (ctx: CanvasRenderingContext2D, left: boolean, yaw: number, pitch: number, fold: number, twitch: number, skin: KurocatSkin, outline: boolean) => void
+  drawEye3D: (ctx: CanvasRenderingContext2D, left: boolean, yaw: number, pitch: number, state: KurocatState, eye: string, skin: KurocatSkin) => void
+  drawMouse: (ctx: CanvasRenderingContext2D, state: KurocatState, keyboard: string) => void
+  drawKeyboard: (ctx: CanvasRenderingContext2D, state: KurocatState, keyboard: string, eye: string) => void
+  drawFloatingBadges: (ctx: CanvasRenderingContext2D, state: KurocatState) => void
   LEFT_PAW_REST: Point
   RIGHT_PAW_REST: Point
   MOUSE_BASE: Point
@@ -64,7 +83,7 @@ interface KurocatRenderer {
   triggerMouseClick: (state: KurocatState, skin: KurocatSkin, isRight: boolean) => void
   hitTestCat: (point: Point, skin: KurocatSkin, state: KurocatState) => KurocatZone
   stepPhysicsExtras: (state: KurocatState, skin: KurocatSkin, pose: 'idle' | 'typing' | 'drag', dt: number) => void
-  drawScene: (context: CanvasRenderingContext2D, skin: KurocatSkin, state: KurocatState, options?: { kbTheme: string, whiteOutline?: boolean }) => void
+  drawScene: (context: CanvasRenderingContext2D, skin: KurocatSkin, state: KurocatState, options?: SceneOptions) => void
   registerKeyboardTheme: (id: string, colors: KeyboardColors) => void
   getKeyboardThemeColors: (id: string) => KeyboardColors
   drawKeyboardCardPreview: (context: CanvasRenderingContext2D, colors: KeyboardColors) => void
@@ -74,6 +93,7 @@ interface KurocatRenderer {
 }
 
 interface KurocatSpec {
+  rgbaToCss: (color: SkinColor | null, alpha?: number) => string
   compareVersions: (left: string, right: string) => number
   requiredAppVersion: (raw: unknown) => { version: string }
   validateRawSkin: (raw: unknown) => { ok: boolean, error?: string }

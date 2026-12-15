@@ -24,8 +24,8 @@ export interface StockPanelSettings extends PanelAppearanceSettings {
 
 const CODE_PATTERN = /^(?:SH|SZ)\d{6}$/
 const DEFAULT_GROUP_NAME = '自选股'
+export const MAX_WATCHLIST_GROUPS = 50
 export const MAX_WATCHLIST_SIZE = 300
-export const MAX_WATCHLIST_GROUPS = 8
 export const MIN_FADE_DELAY_SECONDS = 1
 export const MAX_FADE_DELAY_SECONDS = 300
 export const MIN_DIMMED_OPACITY = 10
@@ -85,7 +85,7 @@ function sanitizeGroups(values: readonly WatchlistGroup[]) {
   const seenIds = new Set<string>()
   const result: WatchlistGroup[] = []
 
-  for (const value of values.slice(0, MAX_WATCHLIST_GROUPS)) {
+  for (const value of values) {
     const id = value.id && !seenIds.has(value.id) ? value.id : nanoid(8)
     const name = normalizeGroupName(value.name) || DEFAULT_GROUP_NAME
     const codes: string[] = []
@@ -199,10 +199,8 @@ export const useWatchlistStore = defineStore('activeWatchlist', () => {
   }
 
   function initializeGroups() {
-    const hydratedGroups = sanitizeGroups(groups.value)
-
-    if (hydratedGroups.length > 0) {
-      setGroups(hydratedGroups, false)
+    if (groups.value.length > 0) {
+      setGroups(groups.value, false)
       return
     }
 

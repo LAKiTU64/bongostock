@@ -59,4 +59,5 @@ windows = { workspace = true, features = ["Win32_Graphics_Gdi", "Win32_Media_Aud
 keyring = { version = "3", features = ["sync-secret-service"] }
 
 [features]
+preview = []
 cargo-clippy = []

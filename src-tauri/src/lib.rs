@@ -31,6 +31,11 @@ use utils::skin_mcp::{finish_skin_request, next_skin_request, skin_mcp_node};
 use utils::workshop::workshop_asset;
 
 #[tauri::command]
+fn preview_credentials() -> bool {
+    cfg!(any(debug_assertions, feature = "preview"))
+}
+
+#[tauri::command]
 fn open_macos_accessibility_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -94,6 +99,7 @@ pub fn run() {
             set_mouse_move_enabled,
             set_shortcut_hid_keys,
             open_macos_accessibility_settings,
+            preview_credentials,
             save_gateway_token,
             load_gateway_token,
             clear_gateway_token

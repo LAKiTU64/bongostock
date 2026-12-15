@@ -1,3 +1,6 @@
+// eslint-disable-next-line test/no-import-node-test
+import type { TestContext } from 'node:test'
+
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { createPlugin } from '@tauri-store/pinia'
 import assert from 'node:assert/strict'
@@ -7,6 +10,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createSSRApp, nextTick, watch } from 'vue'
 
 import { localWatchlistKey } from '../src/market/watchlistProfile'
+import { pushPending, pushWatchlistToCloud, WatchlistGatewayUpgradeError, watchlistSyncError } from '../src/market/watchlistSync'
 import { useMarketStore } from '../src/stores/market'
 import { useWatchlistStore } from '../src/stores/watchlist'
 
@@ -20,12 +24,13 @@ test('device scopes normalize the address and distinguish both token and gateway
   assert.equal(await localWatchlistKey('https://example.test', ' '), 'device')
 })
 
-test('switching token or gateway preserves each local list, pending edits and sync version', async (t) => {
-  const files = new Map<string, Record<string, unknown>>([['watchlist', {
-    groups: [{ id: 'legacy', name: 'Owner only', codes: ['SZ000001'] }],
-    dirty: true,
-    lastSyncedAt: 543,
-  }]])
+interface TestRequest {
+  path: string
+  bearerToken: string
+  body: { groups: unknown[] }
+}
+
+function createDevice(t: TestContext, files = new Map<string, Record<string, unknown>>(), request?: (request: TestRequest) => unknown) {
   Object.assign(globalThis, { window: { crypto: globalThis.crypto } })
   t.after(() => {
     clearMocks()
@@ -33,6 +38,7 @@ test('switching token or gateway preserves each local list, pending edits and sy
   })
   mockWindows('main')
   mockIPC((cmd, args) => {
+    if (cmd === 'market_request' && request) return request((args as { request: TestRequest }).request)
     const { id, state } = args as { id: string, state: Record<string, unknown> }
     if (cmd === 'plugin:pinia|load') return structuredClone(files.get(id) ?? {})
     if (cmd === 'plugin:pinia|patch') {
@@ -40,7 +46,7 @@ test('switching token or gateway preserves each local list, pending edits and sy
     }
   }, { shouldMockEvents: true })
 
-  function open(token: string) {
+  return function open(token: string) {
     const pinia = createPinia().use(createPlugin({ saveOnChange: true, hooks: {
       error: (error) => {
         throw error
@@ -54,6 +60,15 @@ test('switching token or gateway preserves each local list, pending edits and sy
     const list = useWatchlistStore()
     return { list, market }
   }
+}
+
+test('switching token or gateway preserves each local list, pending edits and sync version', async (t) => {
+  const files = new Map<string, Record<string, unknown>>([['watchlist', {
+    groups: [{ id: 'legacy', name: 'Owner only', codes: ['SZ000001'] }],
+    dirty: true,
+    lastSyncedAt: 543,
+  }]])
+  const open = createDevice(t, files)
   const { list, market } = open('token-a')
   await list.start()
   const ownerKey = list.scope
@@ -98,4 +113,126 @@ test('switching token or gateway preserves each local list, pending edits and sy
   assert.equal(restarted.list.groups.at(-1)?.name, 'Second user')
   assert.equal(restarted.list.lastSyncedAt, 678)
   assert.doesNotMatch(JSON.stringify([...files]), /token-[ab]/)
+})
+
+test('the fiftieth group can be saved, reordered, synced and reopened while the fifty-first is refused', async (t) => {
+  let cloud: unknown[] = []
+  const open = createDevice(t, undefined, (request) => {
+    assert.equal(request.path, '/v1/watchlist/replace-all')
+    cloud = JSON.parse(JSON.stringify(request.body.groups))
+    return { status: 200, body: JSON.stringify({ groups: cloud, updatedAt: 123 }) }
+  })
+  const { list } = open('test-token')
+  await list.start()
+  for (let i = list.groups.length + 1; i <= 50; i++) assert.equal(list.addGroup(`第${i}组`), '')
+  const lastId = list.groups.at(-1)!.id
+  assert.equal(list.addCode('SZ000001', lastId), '')
+  assert.equal(list.renameGroup(lastId, '移到首位'), '')
+  list.moveGroup(49, 0)
+  assert.equal(await pushPending(), true)
+  assert.equal(list.dirty, false)
+  const expected = JSON.parse(JSON.stringify(list.groups))
+  assert.equal(expected.length, 50)
+  assert.deepEqual(expected[0], { id: lastId, name: '移到首位', codes: ['SZ000001'] })
+  assert.deepEqual(cloud, expected)
+
+  await nextTick()
+  const reopened = open('test-token').list
+  await reopened.start()
+  assert.deepEqual(reopened.groups, expected)
+  assert.equal(reopened.lastSyncedAt, 123)
+  assert.match(reopened.addGroup('第51组'), /50/)
+  assert.deepEqual(reopened.groups, expected)
+  assert.equal(reopened.dirty, false)
+  assert.equal(reopened.removeGroup(lastId), '')
+  assert.equal(reopened.addGroup('新分组'), '')
+  assert.equal(reopened.groups.length, 50)
+})
+
+test('upgrading a legacy gateway can sync pending groups without truncating local or cloud data', async (t) => {
+  const requests: string[] = []
+  let upgraded = false
+  const { list } = createDevice(t, undefined, ({ path }) => {
+    requests.push(path)
+    return upgraded ? { status: 200, body: '{"updatedAt":123}' } : { status: 404, body: '{}' }
+  })('owner')
+  await list.start()
+  for (let i = list.groups.length + 1; i <= 9; i++) list.addGroup(String(i))
+  await assert.rejects(pushPending(), WatchlistGatewayUpgradeError)
+  assert.deepEqual(requests, ['/v1/watchlist/replace-all'])
+  assert.equal(list.dirty, true)
+  assert.equal(list.groups.length, 9)
+  assert.equal(watchlistSyncError.value, 'upgradeGateway')
+  upgraded = true
+  assert.equal(await pushPending(), true)
+  assert.deepEqual(requests, ['/v1/watchlist/replace-all', '/v1/watchlist/replace-all'])
+  assert.equal(watchlistSyncError.value, '')
+  assert.equal(list.groups.length, 9)
+})
+
+test('legacy fallback retries only a missing route and uses the original connection', async (t) => {
+  const requests: string[] = []
+  const { market } = createDevice(t, undefined, ({ path, bearerToken }) => {
+    requests.push(`${path} ${bearerToken}`)
+    if (path.endsWith('replace-all')) {
+      market.bearerToken = 'second'
+      return { status: bearerToken === 'first' ? 404 : 503, body: '{}' }
+    }
+    return { status: 200, body: '{"updatedAt":77}' }
+  })('first')
+  const groups = Array.from({ length: 8 }, (_, i) => ({ id: String(i), name: String(i), codes: [] }))
+  assert.equal(await pushWatchlistToCloud(groups), 77)
+  await assert.rejects(pushWatchlistToCloud(groups), /503/)
+  assert.deepEqual(requests, ['/v1/watchlist/replace-all first', '/v1/watchlist/replace first', '/v1/watchlist/replace-all second'])
+})
+
+test('an oversized watchlist stays local until the user reduces it and syncs successfully', async (t) => {
+  let reject = true
+  const paths: string[] = []
+  const { list } = createDevice(t, undefined, ({ path }) => {
+    paths.push(path)
+    return reject ? { status: 413, body: '{}' } : { status: 200, body: '{"updatedAt":80}' }
+  })('owner')
+  await list.start()
+  list.addGroup('临时分组')
+  await assert.rejects(pushPending(), /413/)
+  assert.equal(list.dirty, true)
+  assert.equal(list.groups.at(-1)?.name, '临时分组')
+  assert.equal(watchlistSyncError.value, 'watchlistTooLarge')
+  reject = false
+  list.removeGroup(list.groups.at(-1)!.id)
+  assert.equal(await pushPending(), true)
+  assert.equal(watchlistSyncError.value, '')
+  assert.equal(list.dirty, false)
+  assert.deepEqual(paths, ['/v1/watchlist/replace-all', '/v1/watchlist/replace-all'])
+})
+
+test('existing groups above the creation limit survive restart, a rejected sync and gradual reduction', async (t) => {
+  const groups = Array.from({ length: 53 }, (_, i) => ({ id: String(i), name: `组${i}`, codes: [`SH${i.toString().padStart(6, '0')}`] }))
+  const files = new Map<string, Record<string, unknown>>([['watchlist', { groups }]])
+  const open = createDevice(t, files, ({ body }) => body.groups.length > 50
+    ? { status: 422, body: '{"code":"watchlist_group_limit","error":"最多支持 50 个分组"}' }
+    : { status: 200, body: '{"updatedAt":142}' })
+  const list = open('owner').list
+  await list.start()
+  assert.deepEqual(list.groups, groups)
+  assert.match(list.addGroup('满额后新建'), /50/)
+  assert.equal(list.renameGroup('52', '完整保留'), '')
+  list.moveGroup(52, 0)
+  assert.equal(list.removeGroup('1'), '')
+  await nextTick()
+  const reopened = open('owner').list
+  await reopened.start()
+  assert.equal(reopened.groups.length, 52)
+  assert.deepEqual(reopened.groups[0], { ...groups[52], name: '完整保留' })
+  assert.match(reopened.addGroup('依然满额'), /50/)
+  await assert.rejects(pushPending(), /50/)
+  assert.equal(watchlistSyncError.value, 'syncGroupLimit')
+  assert.equal(reopened.groups.length, 52)
+  assert.equal(reopened.dirty, true)
+  reopened.removeGroup('3')
+  reopened.removeGroup('4')
+  assert.equal(await pushPending(), true)
+  assert.equal(watchlistSyncError.value, '')
+  assert.equal(reopened.lastSyncedAt, 142)
 })
