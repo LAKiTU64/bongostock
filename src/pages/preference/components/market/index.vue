@@ -8,6 +8,7 @@ import type { SecurityCandidate } from '@/market/marketService'
 import type { CloudWatchlistResult } from '@/market/watchlistSync'
 import type { WatchlistGroup } from '@/stores/watchlist'
 
+import MonitorStar from '@/components/MonitorStar.vue'
 import { useMonitor } from '@/composables/useMonitor'
 import { fetchQuotes, searchSecurityCandidates } from '@/market/marketService'
 import {
@@ -579,7 +580,7 @@ async function confirmSync() {
                   type="button"
                   @click="monitor.toggleStar(code)"
                 >
-                  <span aria-hidden="true">{{ monitor.byCode.has(code) ? '★' : '☆' }}</span>
+                  <MonitorStar />
                 </button>
                 <button
                   :aria-label="t('remove', { item: code })"
@@ -666,12 +667,9 @@ async function confirmSync() {
 </template>
 
 <style scoped>
-.star span {
-  font-size: 17px;
-  line-height: 1;
-}
-.star[aria-pressed='true'] {
+.star svg {
   color: var(--settings-accent);
+  font-size: 16px;
 }
 .monitor-note {
   color: var(--settings-danger);
@@ -857,7 +855,7 @@ ul {
   width: 16px;
   height: 16px;
 }
-.icon:enabled:hover,
+.icon:not(.star, :disabled):hover,
 .candidate:hover {
   background: var(--settings-subtle);
   color: var(--settings-ink);

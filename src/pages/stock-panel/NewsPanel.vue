@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { StockQuote } from '@/market/marketService'
@@ -8,6 +8,7 @@ import type {
   NewsItem,
   NewsScope,
   NewsSearchResult,
+  NewsSecurityContext,
 } from '@/news/newsService'
 
 import { fetchNews } from '@/news/newsService'
@@ -19,7 +20,7 @@ import NewsFilterSelect from './NewsFilterSelect.vue'
 const props = defineProps<{
   activeGroupId: string
   quotes: StockQuote[]
-  initialSecurityCode?: string
+  security?: NewsSecurityContext
   refreshToken: number
 }>()
 
@@ -103,9 +104,15 @@ const selectedSecurity = computed(() => securityOptions.value.find(item => item.
 const visibleItems = computed(() => [...(result.value?.items ?? []), ...(result.value?.outOfRangeItems ?? [])])
 const outOfRangeIds = computed(() => new Set(result.value?.outOfRangeItems.map(item => item.id) ?? []))
 
-watch(() => props.initialSecurityCode, (value) => {
-  if (value && securityOptions.value.some(item => item.code === value)) securityCode.value = value
-}, { immediate: true })
+// The chart shortcut uses the open security, even outside the current group.
+// Keep the ordinary news tab's scope, filters and selection independent.
+onMounted(() => {
+  if (props.security) void search()
+})
+onBeforeUnmount(() => {
+  requestId++
+  if (loading.value) emit('loading', false)
+})
 watch(securityOptions, (options) => {
   if (!options.some(item => item.code === securityCode.value)) securityCode.value = options[0]?.code ?? ''
 }, { immediate: true })
@@ -116,6 +123,7 @@ watch(() => [
   newsStore.depth,
   securityCode.value,
 ], () => {
+  if (props.security) return
   dirty.value = true
   selectedItem.value = undefined
 })
@@ -138,7 +146,9 @@ async function search() {
   selectedItem.value = undefined
   showCustomQuery.value = false
   showSecurityContext.value = false
-  if (newsStore.scope === 'security' && !selectedSecurity.value) {
+  const scope = props.security ? 'security' : newsStore.scope
+  const security = props.security ?? selectedSecurity.value
+  if (scope === 'security' && !security) {
     result.value = undefined
     errorMessage.value = t('panelText.news.emptyGroup')
     return
@@ -151,10 +161,10 @@ async function search() {
   try {
     const customQuery = query.value.trim()
     const response = await fetchNews({
-      scope: newsStore.scope,
-      preset: activePreset.value,
+      scope,
+      preset: props.security ? 'latest' : activePreset.value,
       query: customQuery || undefined,
-      security: newsStore.scope === 'security' ? selectedSecurity.value : undefined,
+      security: scope === 'security' ? security : undefined,
       timeRange: newsStore.timeRange,
       sort: 'newest',
       depth: newsStore.depth,
@@ -201,10 +211,14 @@ function openItem(item: NewsItem) {
   emit('activity')
 }
 
-function closeItem() {
+function backToResults() {
+  if (!selectedItem.value) return false
   selectedItem.value = undefined
   emit('activity')
+  return true
 }
+
+defineExpose({ backToResults })
 
 function formatTime(value?: string) {
   if (!value) return t('panelText.news.unknownDate')
@@ -257,9 +271,10 @@ function handleListPointerEnd(event: PointerEvent) {
     >
       <header class="filter-row detail-toolbar">
         <button
+          v-if="!security"
           class="back-button"
           type="button"
-          @click.stop="closeItem"
+          @click.stop="backToResults"
           @pointerdown.stop
         >
           <svg
@@ -292,6 +307,7 @@ function handleListPointerEnd(event: PointerEvent) {
 
     <template v-else>
       <div
+        v-if="!security"
         class="news-filters"
         :lang="locale"
       >
@@ -410,7 +426,7 @@ function handleListPointerEnd(event: PointerEvent) {
       </div>
 
       <div
-        v-if="result"
+        v-if="result && !security"
         class="news-stats"
       >
         <span v-if="dirty">{{ t('panelText.news.dirty') }}</span>

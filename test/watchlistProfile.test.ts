@@ -62,6 +62,30 @@ function createDevice(t: TestContext, files = new Map<string, Record<string, unk
   }
 }
 
+test('the starred tab defaults on for existing installs and stays local to panel settings', async (t) => {
+  const files = new Map<string, Record<string, unknown>>([['watchlist', {
+    panel: { fadeDelaySeconds: 9 },
+    groups: [{ id: 'main', name: 'Main', codes: ['SZ000001'] }],
+  }]])
+  const open = createDevice(t, files)
+  const { list } = open('token-a')
+  await list.start()
+  assert.equal(list.panel.showStarredTab, true)
+  assert.equal(list.panel.fadeDelaySeconds, 9)
+  list.updatePanelSettings({ showStarredTab: false })
+  list.updatePanelSettings({ dimmedOpacity: 40 })
+  await nextTick()
+  assert.equal(list.dirty, false)
+  assert.deepEqual(list.groups.map(group => group.id), ['main'])
+  const reopened = open('token-a').list
+  await reopened.start()
+  assert.equal(reopened.panel.showStarredTab, false)
+  assert.equal(reopened.panel.dimmedOpacity, 40)
+  reopened.updatePanelSettings({ showStarredTab: true })
+  assert.equal(reopened.panel.showStarredTab, true)
+  assert.deepEqual(reopened.codes, ['SZ000001'])
+})
+
 test('switching token or gateway preserves each local list, pending edits and sync version', async (t) => {
   const files = new Map<string, Record<string, unknown>>([['watchlist', {
     groups: [{ id: 'legacy', name: 'Owner only', codes: ['SZ000001'] }],

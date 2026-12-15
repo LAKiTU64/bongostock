@@ -1,23 +1,27 @@
 <script setup lang="ts">
-import { emitTo } from '@tauri-apps/api/event'
+import { emit, emitTo } from '@tauri-apps/api/event'
 import { Switch } from 'antdv-next'
 import { computed, ref } from 'vue'
 
 import type { MonitorView } from '@/composables/useMonitor'
 
+import MonitorStar from '@/components/MonitorStar.vue'
 import PriceTargets from '@/components/PriceTargets.vue'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
 import { exchangeStamp, priceText } from '@/market/monitor'
 import { useCatStore } from '@/stores/cat'
+import { useWatchlistStore } from '@/stores/watchlist'
 
 import SettingsSelect from '../SettingsSelect.vue'
 
 const props = defineProps<{ monitor: MonitorView, names: Record<string, string> }>()
 const cat = useCatStore()
+const watchlist = useWatchlistStore()
 const current = ref('')
 const zh = computed(() => props.monitor.zh)
+const starredTabLabel = computed(() => zh.value ? '显示星标分组' : 'Show starred tab')
 const settings = computed(() => props.monitor.data?.settings)
 const levels = computed(() => [
   { value: 'low', label: zh.value ? '低' : 'Low' },
@@ -38,10 +42,21 @@ const rules = computed(() => [
 function update(key: string, value: unknown) {
   void props.monitor.change({ action: 'settings', key, value })
 }
+function setStarredTab(visible: boolean) {
+  watchlist.updatePanelSettings({ showStarredTab: visible })
+  void emit(LISTEN_KEY.STOCK_PANEL_SETTINGS_CHANGED, { ...watchlist.panel })
+}
 </script>
 
 <template>
   <ProList>
+    <ProListItem :title="starredTabLabel">
+      <Switch
+        :aria-label="starredTabLabel"
+        :checked="watchlist.panel.showStarredTab"
+        @change="setStarredTab($event === true)"
+      />
+    </ProListItem>
     <ProListItem :title="zh ? '桌宠提醒' : 'Pet alert'">
       <button
         class="settings-button"
@@ -99,7 +114,7 @@ function update(key: string, value: unknown) {
             type="button"
             @click="monitor.toggleStar(star.code)"
           >
-            ★
+            <MonitorStar />
           </button>
           <span>{{ names[star.code] || star.name }}</span>
           <small>{{ star.code }}</small>
@@ -146,8 +161,9 @@ small {
   font-variant-numeric: tabular-nums;
 }
 .unstar {
+  display: inline-flex;
   color: var(--settings-accent);
-  font-size: 18px;
+  font-size: 16px;
   border: none;
   background: none;
   padding: 0;

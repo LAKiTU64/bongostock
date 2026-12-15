@@ -16,6 +16,7 @@ export interface WatchlistGroup {
 }
 
 export interface StockPanelSettings extends PanelAppearanceSettings {
+  showStarredTab: boolean
   fadeDelaySeconds: number
   dimmedOpacity: number
   hiddenRetentionMinutes: number
@@ -57,6 +58,7 @@ function clamp(value: number, min: number, max: number) {
 function sanitizePanelSettings(values: Partial<StockPanelSettings> & { accentColor?: unknown }): StockPanelSettings {
   return {
     ...normalizePanelAppearance(values),
+    showStarredTab: values.showStarredTab !== false,
     fadeDelaySeconds: clamp(
       Number.isFinite(values.fadeDelaySeconds) ? Number(values.fadeDelaySeconds) : 2,
       MIN_FADE_DELAY_SECONDS,
@@ -128,6 +130,7 @@ const useDeviceWatchlist = defineStore('watchlist', () => {
   const panel = reactive<StockPanelSettings>({
     theme: 'cream',
     customPalette: null,
+    showStarredTab: true,
     fadeDelaySeconds: 2,
     dimmedOpacity: 28,
     hiddenRetentionMinutes: DEFAULT_HIDDEN_RETENTION_MINUTES,

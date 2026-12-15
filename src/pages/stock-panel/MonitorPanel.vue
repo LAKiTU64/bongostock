@@ -114,7 +114,7 @@ function time(at: number) {
         aria-hidden="true"
         class="i-lucide:activity"
       />
-      {{ !monitor.data ? (zh ? '加载中…' : 'Loading…') : !monitor.stars.length ? (zh ? '在行情详情中点亮 ☆ 开始盯盘' : 'Star a security in its chart to start') : (zh ? '暂无提醒' : 'No alerts') }}
+      {{ !monitor.data ? (zh ? '加载中…' : 'Loading…') : !monitor.stars.length ? (zh ? '在行情详情中点亮星标开始盯盘' : 'Star a security in its chart to start') : (zh ? '暂无提醒' : 'No alerts') }}
     </div>
   </section>
 </template>
