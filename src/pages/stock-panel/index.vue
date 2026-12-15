@@ -2,7 +2,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { useEventListener } from '@vueuse/core'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { StockPanelCloseReason } from '@/composables/useStockPanel'
@@ -19,6 +19,7 @@ import { useTauriListen } from '@/composables/useTauriListen'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
 import { fetchDailyKlines, fetchQuotes, fetchTrendSeries } from '@/market/marketService'
 import { exchangeStamp, priceText } from '@/market/monitor'
+import { barAt, dailyBars, SESSION_MINUTES, sessionMinuteOffset, trendBars } from '@/market/volume'
 import { hidePanelWithRetention, hideWindow, showWindow } from '@/plugins/window'
 import { installPanelRecovery, logWindowError, recoveringPanel } from '@/plugins/windowRecovery'
 import { useMarketStore } from '@/stores/market'
@@ -60,6 +61,9 @@ const intradaySeries = ref<TrendSeries>()
 const trendSeries = ref<TrendSeries>()
 const dailyKlines = ref<StockKline[]>([])
 const chartHover = ref<ChartHoverState>()
+const priceFadeId = useId()
+const volumeChart = ref<SVGSVGElement>()
+const volumeX = ref<number>()
 const intradayError = ref('')
 const trendError = ref('')
 const klineError = ref('')
@@ -124,7 +128,7 @@ useEventListener(document, ['pointerdown', 'focusin'], (event) => {
 useEventListener(window, 'blur', closePriceEditor)
 watch(editingPrice, (open) => {
   if (!open) return
-  chartHover.value = undefined
+  clearChartHover()
   priceEditor.value?.querySelector('input')?.focus({ preventScroll: true })
 }, { flush: 'post' })
 
@@ -140,7 +144,6 @@ const MORNING_CLOSE_MINUTES = 11 * 60 + 30
 const AFTERNOON_OPEN_MINUTES = 13 * 60
 const AFTERNOON_CLOSE_MINUTES = 15 * 60
 const MORNING_SESSION_MINUTES = MORNING_CLOSE_MINUTES - MORNING_OPEN_MINUTES
-const SESSION_MINUTES = MORNING_SESSION_MINUTES + (AFTERNOON_CLOSE_MINUTES - AFTERNOON_OPEN_MINUTES)
 // Level-1 快照约每 3 秒一笔，详情页对齐该节奏；列表页整组扫一眼，5 秒足够。
 const QUOTE_REFRESH_MS = 5_000
 const DETAIL_REFRESH_MS = 3_000
@@ -199,6 +202,20 @@ const detailPoints = computed(() => {
 const detailChart = computed(() => buildTrendChart(detailPoints.value, detailMode.value))
 const klineChart = computed(() => buildKlineChart(dailyKlines.value))
 const activeChart = computed(() => detailMode.value === 'day-k' ? klineChart.value : detailChart.value)
+const volumeHover = computed(() => {
+  const chart = activeChart.value
+  if (!chart || volumeX.value === undefined) return
+  const bar = barAt(chart.bars, volumeX.value)
+  if (!bar) return
+  const key = detailMode.value === 'five-day' ? 'panelText.panel.fiveMinuteVolume' : 'panelText.panel.volumeValue'
+  return {
+    bar,
+    x: bar.priceX / CHART_WIDTH * 100,
+    y: chart.toY(bar.close) / CHART_HEIGHT * 100,
+    label: t(key, { lots: bar.volume.toLocaleString('en-US') }),
+    stamp: bar.time ? `${formatChartDate(bar.date)} ${bar.time}` : bar.date,
+  }
+})
 const detailError = computed(() => {
   if (detailMode.value === 'day-k') return klineError.value
   return detailMode.value === 'intraday' ? intradayError.value : trendError.value
@@ -853,7 +870,7 @@ function closeDetail() {
   intradayError.value = ''
   trendError.value = ''
   klineError.value = ''
-  chartHover.value = undefined
+  clearChartHover()
   detailLoading.value = false
   detailMode.value = 'intraday'
 }
@@ -887,7 +904,7 @@ async function loadDetail(quote: StockQuote, force = false) {
   intradayError.value = ''
   trendError.value = ''
   klineError.value = ''
-  chartHover.value = undefined
+  clearChartHover()
   detailLoading.value = true
   resetIdleFade()
 
@@ -920,7 +937,7 @@ function reloadDetail() {
 
 function selectDetailMode(mode: DetailMode) {
   detailMode.value = mode
-  chartHover.value = undefined
+  clearChartHover()
   resetIdleFade()
 }
 
@@ -933,6 +950,14 @@ function handleChartPointerMove(event: PointerEvent) {
   const rect = chartBox.getBoundingClientRect()
   const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left))
   const y = Math.max(0, Math.min(rect.height, event.clientY - rect.top))
+  const volumeRect = volumeChart.value?.getBoundingClientRect()
+  if (volumeRect && event.clientY >= volumeRect.top) {
+    chartHover.value = undefined
+    volumeX.value = event.clientY <= volumeRect.bottom ? x / rect.width * CHART_WIDTH : undefined
+    return
+  }
+
+  volumeX.value = undefined
   const alignRight = x > rect.width * 0.68
 
   if (detailMode.value === 'day-k') {
@@ -1027,6 +1052,7 @@ function trendIndexAt(x: number, width: number) {
 
 function clearChartHover() {
   chartHover.value = undefined
+  volumeX.value = undefined
 }
 
 function createPlaceholderQuote(code: string): StockQuote {
@@ -1079,26 +1105,6 @@ function isAbortError(error: unknown) {
 }
 
 /**
- * Minutes elapsed within an A-share session, 0 at 09:30 and 240 at 15:00.
- * The 11:30–13:00 break collapses onto a single position, which is where a
- * session divider belongs.
- */
-function sessionMinuteOffset(time: string) {
-  const [hour, minute] = time.split(':').map(Number)
-
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return 0
-
-  const minutes = hour * 60 + minute
-
-  if (minutes <= MORNING_OPEN_MINUTES) return 0
-  if (minutes <= MORNING_CLOSE_MINUTES) return minutes - MORNING_OPEN_MINUTES
-  if (minutes < AFTERNOON_OPEN_MINUTES) return MORNING_SESSION_MINUTES
-  if (minutes >= AFTERNOON_CLOSE_MINUTES) return SESSION_MINUTES
-
-  return MORNING_SESSION_MINUTES + (minutes - AFTERNOON_OPEN_MINUTES)
-}
-
-/**
  * The x axis is a clock, not a list of samples. Positioning by array index
  * would stretch a partial session across the full width, so a chart opened at
  * 14:18 would draw a line all the way to the 15:00 edge.
@@ -1131,11 +1137,12 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
   const buildPath = (selector: (point: IntradayPoint) => number) => points
     .map((point, index) => `${index === 0 ? 'M' : 'L'} ${pointXs[index]!.toFixed(2)} ${toY(selector(point)).toFixed(2)}`)
     .join(' ')
+  const closePath = buildPath(point => point.close)
+  // Close at the last quote, not the right edge of an unfinished session.
+  const areaPath = `${closePath} V ${CHART_HEIGHT} H ${pointXs[0]!.toFixed(2)} Z`
 
-  const sessionDividerX = mode === 'intraday'
-    ? minuteToX(0, MORNING_SESSION_MINUTES)
-    : undefined
-  const dividerX = sessionDividerX ?? CHART_WIDTH / 2
+  const dividerX = minuteToX(0, MORNING_SESSION_MINUTES)
+  const dividers = mode === 'intraday' ? [dividerX] : dates.slice(1).map((_, i) => minuteToX(i + 1, 0))
   const timeLabels = mode === 'intraday'
     ? [
         { label: '09:30', x: CHART_PADDING_X, align: 'left' },
@@ -1147,14 +1154,17 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
 
   return {
     markers,
-    closePath: buildPath(point => point.close),
+    closePath,
+    areaPath,
     averagePath: buildPath(point => point.average),
     min,
     max,
     firstDate: points[0]?.date ?? '',
     lastDate: points.at(-1)?.date ?? '',
     pointXs,
-    sessionDividerX,
+    dividers,
+    toY,
+    bars: trendBars(points, mode === 'five-day', intradaySeries.value?.preClose || selectedQuote.value?.yesterday || 0, pointXs, innerWidth / totalMinutes),
     timeLabels,
   }
 }
@@ -1170,6 +1180,7 @@ function buildKlineChart(klines: StockKline[]) {
   const innerWidth = CHART_WIDTH - CHART_PADDING_X * 2
   const innerHeight = CHART_HEIGHT - CHART_PADDING_Y * 2
   const slotWidth = innerWidth / visible.length
+  const centers = visible.map((_, i) => CHART_PADDING_X + slotWidth * (i + 0.5))
   const candleWidth = Math.max(2, Math.min(7, slotWidth * 0.58))
   const toY = (value: number) => CHART_PADDING_Y + (max - value) / range * innerHeight
 
@@ -1178,8 +1189,12 @@ function buildKlineChart(klines: StockKline[]) {
     max,
     firstDate: visible[0]?.date ?? '',
     lastDate: visible.at(-1)?.date ?? '',
+    dividers: [],
+    markers: [],
+    toY,
+    bars: dailyBars(visible, centers, slotWidth, candleWidth),
     candles: visible.map((kline, index) => {
-      const center = CHART_PADDING_X + slotWidth * (index + 0.5)
+      const center = centers[index]!
       const open = toY(kline.open)
       const close = toY(kline.close)
 
@@ -1552,8 +1567,34 @@ function buildKlineChart(klines: StockKline[]) {
           class="price-chart"
           preserveAspectRatio="none"
           role="img"
+          :style="{ color: detailPercent >= 0 ? 'var(--panel-rise)' : 'var(--panel-fall)' }"
           :viewBox="`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`"
         >
+          <defs>
+            <linearGradient
+              :id="priceFadeId"
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              x2="0"
+              y1="0"
+              :y2="CHART_HEIGHT"
+            >
+              <stop
+                offset="0"
+                stop-color="currentColor"
+                stop-opacity="0.19"
+              />
+              <stop
+                offset="1"
+                stop-color="currentColor"
+                stop-opacity="0.005"
+              />
+            </linearGradient>
+          </defs>
+          <path
+            :d="detailChart.areaPath"
+            :fill="`url(#${priceFadeId})`"
+          />
           <line
             class="chart-grid"
             :x1="CHART_PADDING_X"
@@ -1562,10 +1603,11 @@ function buildKlineChart(klines: StockKline[]) {
             :y2="CHART_HEIGHT / 2"
           />
           <line
-            v-if="detailMode === 'intraday' && detailChart.sessionDividerX !== undefined"
+            v-for="divider in detailChart.dividers"
+            :key="divider"
             class="chart-session-divider"
-            :x1="detailChart.sessionDividerX"
-            :x2="detailChart.sessionDividerX"
+            :x1="divider"
+            :x2="divider"
             :y1="CHART_PADDING_Y"
             :y2="CHART_HEIGHT - CHART_PADDING_Y"
           />
@@ -1575,7 +1617,6 @@ function buildKlineChart(klines: StockKline[]) {
           />
           <path
             class="close-line"
-            :class="{ rising: detailPercent >= 0 }"
             :d="detailChart.closePath"
           />
         </svg>
@@ -1616,15 +1657,58 @@ function buildKlineChart(klines: StockKline[]) {
             />
           </g>
         </svg>
-        <div
-          v-if="detailMode !== 'day-k' && detailChart"
-          class="chart-marks"
+        <svg
+          ref="volumeChart"
+          :aria-label="t('panelText.panel.volumeChart')"
+          class="volume-chart"
+          preserveAspectRatio="none"
+          role="img"
+          :viewBox="`0 0 ${CHART_WIDTH} 100`"
         >
+          <line
+            v-for="divider in activeChart.dividers"
+            :key="divider"
+            class="chart-session-divider"
+            :x1="divider"
+            :x2="divider"
+            y1="2"
+            y2="100"
+          />
+          <g opacity=".69">
+            <rect
+              v-for="bar in activeChart.bars"
+              :key="bar.x"
+              :class="bar.direction"
+              :height="bar.height"
+              :width="bar.width"
+              :x="bar.x - bar.width / 2"
+              :y="100 - bar.height"
+            />
+          </g>
+          <rect
+            v-if="volumeHover"
+            class="volume-highlight"
+            :height="volumeHover.bar.height"
+            :width="volumeHover.bar.width"
+            :x="volumeHover.bar.x - volumeHover.bar.width / 2"
+            :y="100 - volumeHover.bar.height"
+          />
+        </svg>
+        <div
+          v-if="volumeHover"
+          class="volume-guide"
+          :style="{ left: `${volumeHover.x}%` }"
+        />
+        <div class="chart-marks">
           <i
-            v-for="mark in detailChart.markers"
+            v-for="mark in activeChart.markers"
             :key="mark.id"
             :class="{ active: mark.active }"
             :style="{ left: `${mark.x / CHART_WIDTH * 100}%`, top: `${mark.y / CHART_HEIGHT * 100}%` }"
+          />
+          <i
+            v-if="volumeHover"
+            :style="{ left: `${volumeHover.x}%`, top: `${volumeHover.y}%` }"
           />
         </div>
         <div class="chart-labels">
@@ -1664,7 +1748,16 @@ function buildKlineChart(klines: StockKline[]) {
           <span>{{ formatChartDate(activeChart.lastDate) }}</span>
         </div>
         <div
-          v-if="chartHover"
+          v-if="volumeHover"
+          class="chart-tooltip volume-tooltip"
+          :class="{ 'align-right': volumeHover.x >= 50 }"
+          :style="{ left: `${volumeHover.x}%` }"
+        >
+          <strong>{{ volumeHover.label }}</strong>
+          <span>{{ volumeHover.stamp }} · {{ formatChartPrice(volumeHover.bar.close) }}</span>
+        </div>
+        <div
+          v-else-if="chartHover"
           class="chart-tooltip"
           :class="{ 'align-right': chartHover.alignRight }"
           :style="{ left: `${chartHover.left}px`, top: `${chartHover.top}px` }"
@@ -2152,13 +2245,25 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .chart-box {
-  --plot-inset: 7px 0 13px;
+  --volume-height: clamp(26px, 20%, 56px);
+  --volume-bottom: 13px;
+  --plot-inset: 10px 0 calc(20px + var(--volume-height));
 
   position: relative;
   min-height: 0;
   flex: 1;
   margin-inline: 1px;
-  padding: var(--plot-inset);
+}
+
+.chart-box::before {
+  content: '';
+  position: absolute;
+  inset-inline: 2px;
+  bottom: calc(var(--volume-bottom) - 2px);
+  height: calc(var(--volume-height) + 2px);
+  border-radius: 3px;
+  background: rgb(var(--panel-tint-rgb) / 5.4%);
+  pointer-events: none;
 }
 
 .chart-marks {
@@ -2180,14 +2285,45 @@ function buildKlineChart(klines: StockKline[]) {
   height: 6px;
   z-index: 1;
 }
-.price-chart {
+.price-chart,
+.volume-chart {
+  position: absolute;
+  left: 0;
   display: block;
   width: 100%;
-  height: 100%;
-  min-height: 48px;
   overflow: visible;
+  pointer-events: none;
+}
+.price-chart {
+  top: 10px;
+  height: calc(100% - 30px - var(--volume-height));
+}
+.volume-chart {
+  bottom: var(--volume-bottom);
+  height: var(--volume-height);
+}
+.volume-chart .up {
+  fill: var(--panel-rise);
+}
+.volume-chart .down {
+  fill: var(--panel-fall);
+}
+.volume-chart .flat {
+  fill: var(--panel-caption);
+  opacity: 0.55;
+}
+.volume-highlight {
+  fill: var(--panel-selected);
+}
+.volume-guide {
+  position: absolute;
+  top: 14px;
+  bottom: var(--volume-bottom);
+  border-left: 1px dashed rgb(var(--panel-tint-rgb) / 33%);
+  pointer-events: none;
 }
 
+.volume-chart line,
 .price-chart :is(line, path, rect) {
   vector-effect: non-scaling-stroke;
 }
@@ -2205,7 +2341,7 @@ function buildKlineChart(klines: StockKline[]) {
 }
 
 .close-line {
-  stroke: var(--panel-fall);
+  stroke: currentColor;
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -2226,7 +2362,6 @@ function buildKlineChart(klines: StockKline[]) {
   stroke-width: 0.9;
 }
 
-.close-line.rising,
 .candle-wick.rising {
   stroke: var(--panel-rise);
 }
@@ -2244,7 +2379,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .chart-labels {
   position: absolute;
-  inset: 0 3px 13px;
+  inset: 0 3px calc(18px + var(--volume-height));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2327,6 +2462,17 @@ function buildKlineChart(klines: StockKline[]) {
 
 .chart-tooltip.align-right {
   transform: translate(-100%, -100%);
+}
+
+.chart-tooltip.volume-tooltip {
+  top: 4px;
+  max-width: calc(50% - 6px);
+  padding: 5px 7px;
+  gap: 3px;
+  transform: translateX(6px);
+}
+.volume-tooltip.align-right {
+  transform: translateX(calc(-100% - 6px));
 }
 
 .chart-tooltip strong {

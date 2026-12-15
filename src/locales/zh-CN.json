@@ -237,7 +237,10 @@
       "loadError": "数据加载失败",
       "source": "当前数据源：{source}",
       "candleValues": "开 {open}  高 {high}  低 {low}  收 {close}",
-      "priceValues": "价格 {price}  均价 {average}"
+      "priceValues": "价格 {price}  均价 {average}",
+      "volumeChart": "成交量",
+      "volumeValue": "成交量 {lots} 手",
+      "fiveMinuteVolume": "5 分钟量 {lots} 手"
     },
     "video": {
       "source": "视频来源",

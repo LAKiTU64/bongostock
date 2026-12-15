@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 
 import { INVOKE_KEY } from '@/constants'
+import { readTurnover, tradingPoints } from '@/market/volume'
 import { notifyMarketActivity } from '@/market/watchlistSync'
 import { useMarketStore } from '@/stores/market'
 
@@ -22,7 +23,7 @@ export interface StockKline {
   close: number
   high: number
   low: number
-  volume: number
+  volume: number | null
   source?: string
 }
 
@@ -34,8 +35,8 @@ export interface IntradayPoint {
   close: number
   high: number
   low: number
-  volume: number
-  amount: number
+  volume: number | null
+  amount: number | null
   average: number
 }
 
@@ -128,10 +129,14 @@ async function fetchExternalSearch(value: string) {
 
 async function fetchExternalTrendSeries(code: string, days: 1 | 5, signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException('The operation was aborted.', 'AbortError')
-  const payload = await requestExternal('/v1/trends', 'POST', { code, days }) as Partial<TrendSeries> & { data?: Partial<TrendSeries> }
+  type ExternalSeries = Partial<TrendSeries> & { volumeMode?: string }
+  const payload = await requestExternal('/v1/trends', 'POST', { code, days }) as ExternalSeries & { data?: ExternalSeries }
   const value = payload.data && Array.isArray(payload.data.points) ? payload.data : payload
 
-  if (!Array.isArray(value.points) || value.points.length === 0) {
+  const source = value.source === 'tencent' ? 'tencent' : 'eastmoney'
+  const rows = Array.isArray(value.points) ? value.points : []
+  const points = tradingPoints(rows.map(normalizeExternalPoint), source, value.volumeMode)
+  if (!points.length) {
     throw new Error('外接行情没有返回分时数据')
   }
 
@@ -139,8 +144,8 @@ async function fetchExternalTrendSeries(code: string, days: 1 | 5, signal?: Abor
     code: String(value.code ?? code).toUpperCase(),
     name: String(value.name ?? code),
     preClose: Number(value.preClose ?? 0),
-    points: value.points.map(normalizeExternalPoint),
-    source: value.source === 'tencent' ? 'tencent' : 'eastmoney',
+    points,
+    source,
   } satisfies TrendSeries
 }
 
@@ -208,8 +213,8 @@ function normalizeExternalPoint(row: Partial<IntradayPoint>): IntradayPoint {
     close,
     high: toFiniteNumber(row.high) || close,
     low: toFiniteNumber(row.low) || close,
-    volume: toFiniteNumber(row.volume),
-    amount: toFiniteNumber(row.amount),
+    volume: readTurnover(row.volume),
+    amount: readTurnover(row.amount),
     average: toFiniteNumber(row.average) || close,
   }
 }
@@ -221,7 +226,7 @@ function normalizeExternalKline(row: ExternalKline): StockKline {
     close: toFiniteNumber(row.close),
     high: toFiniteNumber(row.high),
     low: toFiniteNumber(row.low),
-    volume: toFiniteNumber(row.volume),
+    volume: readTurnover(row.volume),
     source: row.source,
   }
 }

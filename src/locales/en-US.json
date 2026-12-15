@@ -237,7 +237,10 @@
       "loadError": "Could not load data",
       "source": "Data source: {source}",
       "candleValues": "O {open}  H {high}  L {low}  C {close}",
-      "priceValues": "Price {price}  Avg {average}"
+      "priceValues": "Price {price}  Avg {average}",
+      "volumeChart": "Volume",
+      "volumeValue": "Vol {lots} lots",
+      "fiveMinuteVolume": "5m vol {lots} lots"
     },
     "video": {
       "source": "Video sources",
