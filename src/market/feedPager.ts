@@ -1,6 +1,6 @@
 import type { FeedItem, FeedSource } from './feedService'
 
-export type VideoSource = FeedSource | 'history'
+export type VideoSource = FeedSource | 'watchLater' | 'history'
 export type FavoriteCacheKey = `favorites:${string}`
 export type WeeklyCacheKey = `weekly:${number}`
 export type VideoCacheKey = VideoSource | FavoriteCacheKey | WeeklyCacheKey
@@ -83,6 +83,7 @@ export function createFeedPager(deps: Dependencies) {
   const flights = new Map<VideoCacheKey, { promise: Promise<void>, minimum: number }>()
   let pageSize = DEFAULT_PAGE_SIZE
   let epoch = 0
+  let queueRemovals = 0
   let navigation = 0
   let active: VideoCacheKey = 'rcmd'
   let disposed = false
@@ -149,8 +150,8 @@ export function createFeedPager(deps: Dependencies) {
             apiPage,
             nextCursor: result.nextCursor,
             loaded: true,
-            // Favorites enforce their own server cap and explain it in notice.
-            hasMore: result.hasMore && !repeated && (isFavoriteCacheKey(source) || apiPage < MAX_API_PAGES),
+            // Account queues use the upstream count; folders have their own server cap.
+            hasMore: result.hasMore && !repeated && (source === 'watchLater' || isFavoriteCacheKey(source) || apiPage < MAX_API_PAGES),
             notice: result.notice ?? '',
             weeklyNumber,
             fallbackSource,
@@ -162,6 +163,7 @@ export function createFeedPager(deps: Dependencies) {
           }
         }
         // Commit pagination and list together. Failure leaves both unchanged.
+        if (source === 'watchLater') queueRemovals = 0
         cursors.set(source, seen)
         // A recent-progress refresh can finish while this batch is in flight.
         // Apply its metadata at commit time, without changing either ordering.
@@ -264,6 +266,33 @@ export function createFeedPager(deps: Dependencies) {
       if (disposed || epoch !== requestEpoch) return
       await fill(source, pageSize, true)
     },
+    async watchLaterChanged(removedId?: string) {
+      const source = 'watchLater'
+      const requestEpoch = epoch
+      // A page requested before a mutation may still include the removed item.
+      await flights.get(source)?.promise
+      if (disposed || requestEpoch !== epoch) return
+      if (!removedId) {
+        // Adding puts a new item at the front and shifts every page boundary.
+        queueRemovals = 0
+        if (active === source) await this.refresh(source)
+        else publish(source, emptyState(pageSize))
+        return
+      }
+      const state = snapshot(source)
+      if (!state.items.some(item => item.id === removedId)) return
+      if (active === source) cancelNavigation()
+      const items = state.items.filter(item => item.id !== removedId)
+      const page = Math.min(state.page, Math.max(0, Math.ceil(items.length / pageSize) - 1))
+      // Re-read the last API batch on demand. Offset pagination otherwise skips
+      // the first unseen video when a deletion shifts it into the previous page.
+      // Each upstream batch spans 20 entries; repeated removals on the same
+      // cached page need a single rewind, not a full batch for every video.
+      const rewind = state.hasMore && queueRemovals++ % 20 === 0
+      const apiPage = rewind ? Math.max(0, state.apiPage - 1) : state.apiPage
+      publish(source, { items, page, anchorIndex: page * pageSize, apiPage, error: '', failedRefresh: false })
+      if (active === source) await ensure(source)
+    },
     async retry() {
       const source = active
       const state = snapshot(source)
@@ -280,6 +309,7 @@ export function createFeedPager(deps: Dependencies) {
     },
     invalidate() {
       epoch += 1
+      queueRemovals = 0
       navigation += 1
       states.clear()
       cursors.clear()

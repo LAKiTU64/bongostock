@@ -685,3 +685,55 @@ test('account invalidation clears every source and rejects late success/failure;
     assert.equal(changes, before)
   }
 })
+
+test('Watch later: multiple removals keep the current panel page and never skip the next unseen video', async () => {
+  let rows = items(1, 65)
+  const pages: number[] = []
+  const pager = createFeedPager({
+    changed() {},
+    async fetch(source, page) {
+      if (source !== 'watchLater') return { items: [], hasMore: false }
+      pages.push(page)
+      return { items: rows.slice(20 * (page - 1), 20 * page), hasMore: page * 20 < rows.length }
+    },
+  })
+  await pager.select('watchLater')
+  await pager.move(2)
+  for (let i = 0; i < 5; i++) {
+    const selected = visibleVideoItems(pager.snapshot())[0]!
+    rows = rows.filter(item => item.id !== selected.id)
+    await pager.watchLaterChanged(selected.id)
+    assert.equal(pager.snapshot().page, 2)
+    assert.deepEqual(visibleVideoItems(pager.snapshot()), rows.slice(4, 6))
+  }
+  await pager.move(7)
+  await pager.ensure()
+  assert.deepEqual(pager.snapshot().items.slice(0, 20), rows.slice(0, 20))
+  assert.deepEqual(pages.slice(0, 2), [1, 1])
+  await pager.select('rcmd')
+  rows.unshift(...items(0, 1))
+  await pager.watchLaterChanged()
+  assert.equal(pager.snapshot('watchLater').loaded, false)
+  await pager.select('watchLater')
+  assert.equal(visibleVideoItems(pager.snapshot())[0]!.id, '0')
+})
+
+test('Watch later: removal of the last card and late results after account changes', async () => {
+  const pending = deferred<VideoBatch>()
+  const pager = createFeedPager({ changed() {}, fetch: () => pending.promise })
+  const loaded = pager.select('watchLater')
+  await Promise.resolve()
+  const changed = pager.watchLaterChanged('1')
+  pager.invalidate()
+  pending.resolve({ items: items(1, 3), hasMore: false })
+  await Promise.all([loaded, changed])
+  assert.equal(pager.snapshot().items.length, 0)
+  await pager.select('watchLater')
+  await pager.move(1)
+  await pager.watchLaterChanged('3')
+  assert.equal(pager.snapshot().page, 0)
+  await pager.watchLaterChanged('2')
+  await pager.watchLaterChanged('1')
+  assert.equal(pager.snapshot().items.length, 0)
+  assert.equal(pager.snapshot().hasMore, false)
+})

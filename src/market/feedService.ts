@@ -19,6 +19,8 @@ export interface FeedItem {
   cover?: string
   author?: string
   stat?: string
+  aid?: string
+  progressSec?: number
   durationSec?: number
   publishedAt?: string
   bvid?: string

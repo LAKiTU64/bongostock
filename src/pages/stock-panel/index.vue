@@ -33,6 +33,7 @@ import { ensureWindowOnScreen, windowPositionQueue } from '@/utils/windowPlaceme
 import FunPanel from './FunPanel.vue'
 import MonitorPanel from './MonitorPanel.vue'
 import NewsPanel from './NewsPanel.vue'
+import TabStrip from './TabStrip.vue'
 import '@/assets/css/widgetTheme.css'
 
 const { locale, t } = useI18n()
@@ -44,7 +45,7 @@ const palette = computed(() => resolvePanelTheme(watchlistStore.panel))
 const quotes = ref<StockQuote[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
-const groupStrip = ref<HTMLElement>()
+const groupStrip = ref<InstanceType<typeof TabStrip>>()
 const activeGroupId = ref('')
 const isDimmed = ref(false)
 const pinMode = ref<PinMode>('normal')
@@ -92,14 +93,6 @@ let detailRequestId = 0
 let quoteRequestId = 0
 let dragPointerStart: { id: number, x: number, y: number, toolbar: boolean } | undefined
 let suppressToolbarClick = false
-let groupTabsDrag: {
-  pointerId: number
-  startX: number
-  startScrollLeft: number
-  moved: boolean
-  groupId?: string
-} | undefined
-let suppressGroupTabClick = false
 let unlistenShow: (() => void) | undefined
 let focusCheckTimer: ReturnType<typeof setTimeout> | undefined
 let unlistenFocus: (() => void) | undefined
@@ -279,7 +272,7 @@ const detailSourceTitle = computed(() => t('panelText.panel.source', { source: d
 
 function selectFirstGroup() {
   activeGroupId.value = panelGroups.value[0]?.id ?? ''
-  if (groupStrip.value) groupStrip.value.scrollLeft = 0
+  groupStrip.value?.reset()
 }
 
 watch([() => watchlistStore.scope, panelGroups], ([scope, groups], previous) => {
@@ -697,77 +690,6 @@ function selectGroup(id: string) {
   // 自动刷新只在交易时段运行，收盘后光等是等不到的。
   void refreshQuotes()
   if (autoRefreshTimer) startAutoRefresh()
-}
-
-function handleGroupTabsWheel(event: WheelEvent) {
-  const tabs = groupStrip.value
-  if (!tabs) return
-  const maxScrollLeft = tabs.scrollWidth - tabs.clientWidth
-  if (maxScrollLeft <= 0) return
-
-  const dominantDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-    ? event.deltaX
-    : event.deltaY
-  const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-    ? 16
-    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? tabs.clientWidth : 1
-
-  tabs.scrollLeft = Math.max(0, Math.min(maxScrollLeft, tabs.scrollLeft + dominantDelta * multiplier))
-  event.preventDefault()
-  resetIdleFade()
-}
-
-function handleGroupTabsPointerDown(event: PointerEvent) {
-  if (event.button !== 0) return
-
-  const tabs = groupStrip.value
-  if (!tabs || tabs.scrollWidth <= tabs.clientWidth) return
-
-  const groupButton = (event.target as Element).closest<HTMLButtonElement>('.group-tab')
-
-  suppressGroupTabClick = false
-  groupTabsDrag = {
-    pointerId: event.pointerId,
-    startX: event.clientX,
-    startScrollLeft: tabs.scrollLeft,
-    moved: false,
-    groupId: groupButton?.dataset.groupId,
-  }
-  const nav = event.currentTarget as HTMLElement
-  nav.setPointerCapture(event.pointerId)
-}
-
-function handleGroupTabsPointerMove(event: PointerEvent) {
-  if (!groupTabsDrag || groupTabsDrag.pointerId !== event.pointerId) return
-
-  const tabs = groupStrip.value
-  if (!tabs) return
-  const distance = event.clientX - groupTabsDrag.startX
-  if (!groupTabsDrag.moved && Math.abs(distance) < DRAG_THRESHOLD) return
-
-  groupTabsDrag.moved = true
-  tabs.scrollLeft = groupTabsDrag.startScrollLeft - distance
-  event.preventDefault()
-  resetIdleFade()
-}
-
-function handleGroupTabsPointerEnd(event: PointerEvent) {
-  if (!groupTabsDrag || groupTabsDrag.pointerId !== event.pointerId) return
-
-  const tabs = event.currentTarget as HTMLElement
-  const completedClick = event.type === 'pointerup' && !groupTabsDrag.moved && groupTabsDrag.groupId
-  suppressGroupTabClick = event.type === 'pointerup'
-  if (completedClick) selectGroup(completedClick)
-  groupTabsDrag = undefined
-  if (tabs.hasPointerCapture(event.pointerId)) tabs.releasePointerCapture(event.pointerId)
-}
-
-function handleGroupTabsClick(event: MouseEvent) {
-  if (!suppressGroupTabClick) return
-
-  suppressGroupTabClick = false
-  event.preventDefault()
-  event.stopPropagation()
 }
 
 function togglePinned() {
@@ -1420,40 +1342,32 @@ function buildKlineChart(klines: StockKline[]) {
       @pointermove="handleDragPointerMove"
       @pointerup="handleDragPointerEnd"
     >
-      <nav
+      <TabStrip
+        ref="groupStrip"
         :aria-label="t('panelText.panel.watchlist')"
-        class="group-tabs"
+        class="group-strip"
         role="tablist"
-        @click.capture="handleGroupTabsClick"
-        @pointercancel.stop="handleGroupTabsPointerEnd"
-        @pointerdown.stop="handleGroupTabsPointerDown"
-        @pointermove.stop="handleGroupTabsPointerMove"
-        @pointerup.stop="handleGroupTabsPointerEnd"
-        @wheel.stop="handleGroupTabsWheel"
+        :selected="activeGroup?.id"
+        @activity="resetIdleFade"
       >
-        <div
-          ref="groupStrip"
-          class="group-strip"
+        <button
+          v-for="group in panelGroups"
+          :key="group.id"
+          :aria-label="group.name"
+          :aria-selected="activeGroup?.id === group.id"
+          class="group-tab"
+          :class="{ 'active': activeGroup?.id === group.id, 'starred-tab': group.id === watchlistStore.starredGroupId }"
+          :data-group-id="group.id"
+          role="tab"
+          type="button"
+          @click.stop="selectGroup(group.id)"
         >
-          <button
-            v-for="group in panelGroups"
-            :key="group.id"
-            :aria-label="group.name"
-            :aria-selected="activeGroup?.id === group.id"
-            class="group-tab"
-            :class="{ 'active': activeGroup?.id === group.id, 'starred-tab': group.id === watchlistStore.starredGroupId }"
-            :data-group-id="group.id"
-            role="tab"
-            type="button"
-            @click.stop="selectGroup(group.id)"
-          >
-            <MonitorStar v-if="group.id === watchlistStore.starredGroupId" />
-            <template v-else>
-              {{ group.name }}
-            </template>
-          </button>
-        </div>
-      </nav>
+          <MonitorStar v-if="group.id === watchlistStore.starredGroupId" />
+          <template v-else>
+            {{ group.name }}
+          </template>
+        </button>
+      </TabStrip>
     </header>
 
     <MonitorPanel
@@ -2659,33 +2573,13 @@ function buildKlineChart(klines: StockKline[]) {
   cursor: grabbing;
 }
 
-.group-tabs,
 .group-strip {
-  display: flex;
-  min-width: 0;
   flex: 1;
-  gap: var(--tab-gap);
-}
-
-.group-tabs {
-  touch-action: none;
-  user-select: none;
 }
 
 .starred-tab {
   display: grid;
   place-items: center;
-}
-
-.group-strip {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-.group-strip::-webkit-scrollbar {
-  display: none;
 }
 
 :deep(.group-tab) {

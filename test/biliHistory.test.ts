@@ -7,6 +7,7 @@ import type { BiliHistoryItem, BiliHistoryPage } from '../src/market/biliHistory
 import type { VideoProgress } from '../src/market/videoHistory'
 
 import { accountHistoryScope, biliIdentity, cloudHistoryItems, cloudPartResume, createPlaybackContext, DEVICE_HISTORY_SCOPE, mergeCloudHistory, preferredHistoryCid, samePlaybackContext } from '../src/market/biliHistory'
+import { watchLaterPage, watchLaterResume } from '../src/market/biliWatchLater'
 import { decodeGatewayResponse, freezeGatewayConnection, GatewayError, gatewayRequestPayload, isBiliIdentityError } from '../src/market/gatewayTransport'
 import { MAX_HISTORY_PARTS, MAX_HISTORY_VIDEOS, resumePosition, sanitizeHistoryScope, sanitizeVideoHistory } from '../src/market/videoHistory'
 import { useVideoHistoryStore } from '../src/stores/videoHistory'
@@ -122,4 +123,22 @@ test('cloud merge validates identity, preserves per-P records, deduplicates by t
   assert.equal(rows[0]?.positionSec, 2)
   assert.equal(rows[0]?.cover, cloud.cover)
   assert.throws(() => mergeCloudHistory([], { ...page, revision: 'old' }, identity), (error: unknown) => isBiliIdentityError(error))
+})
+
+test('Watch later pins the account and page, sanitizes the cover and resumes only its own part', () => {
+  const row = { bvid: local.bvid, source: 'watchLater', id: `watchLater:${local.bvid}`, title: '视频', cid: 101, aid: '42', progressSec: 28, cover: 'https://example.test/untrusted' }
+  const response = { ...identity, page: 1, items: [row], hasMore: false }
+  const item = watchLaterPage(response, identity, 1).items[0]!
+  assert.equal(item.cover, `/v1/media/cover?bvid=${local.bvid}`)
+  assert.deepEqual(watchLaterResume(item, 101), { position: 28, completed: false })
+  assert.equal(watchLaterResume(item, 102), undefined)
+  assert.equal(watchLaterResume({ ...item, source: 'history' }, 101), undefined)
+  assert.deepEqual(watchLaterResume({ ...item, progressSec: -1 }, 101), { position: 0, completed: true })
+  for (const stale of [{ mid: '999' }, { revision: 'changed' }]) {
+    assert.throws(() => watchLaterPage({ ...response, ...stale }, identity, 1), isBiliIdentityError)
+  }
+  assert.throws(() => watchLaterPage(response, identity, 2))
+  for (const bad of [{ id: 'wrong' }, { aid: '1,2' }, { progressSec: -2 }, { source: 'history' }]) {
+    assert.throws(() => watchLaterPage({ ...response, items: [{ ...row, ...bad }] }, identity, 1))
+  }
 })

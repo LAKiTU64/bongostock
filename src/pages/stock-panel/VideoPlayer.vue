@@ -13,6 +13,7 @@ import type { ProgressReporter } from '@/market/progressReporter'
 import { INVOKE_KEY, LISTEN_KEY } from '@/constants'
 import { createAudioSafety } from '@/market/audioSafety'
 import { cloudHistoryItems, cloudPartResume, preferredHistoryCid } from '@/market/biliHistory'
+import { watchLaterResume } from '@/market/biliWatchLater'
 import { fetchVideoParts } from '@/market/feedService'
 import { formatVideoTime, resumePosition } from '@/market/videoHistory'
 
@@ -156,7 +157,7 @@ function onMetadata(event: Event) {
   video.playbackRate = playbackRate.value
   const previous = cloudPartResume(
     props.cloudHistory.find(row => row.bvid === props.item.bvid && row.cid === selected.value!.cid),
-  )
+  ) ?? watchLaterResume(props.item, selected.value.cid)
   const resume = resumePosition(previous, video.duration)
   ready.value = true
   if (resume > 0) {

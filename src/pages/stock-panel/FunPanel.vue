@@ -16,11 +16,12 @@ import { LISTEN_KEY } from '@/constants'
 import { createBiliFavoritesSession } from '@/market/biliFavoritesSession'
 import { cloudHistoryItems, samePlaybackContext } from '@/market/biliHistory'
 import { createBiliHistorySession } from '@/market/biliHistorySession'
-import { fetchBiliFavoriteFolders, fetchBiliFavoriteVideos, fetchBiliHistory, fetchBiliStatus, reportBiliProgress } from '@/market/biliService'
+import { changeWatchLater, fetchBiliFavoriteFolders, fetchBiliFavoriteVideos, fetchBiliHistory, fetchBiliStatus, fetchWatchLater, reportBiliProgress } from '@/market/biliService'
 import { createFeedPager, favoriteCacheKey, hasCachedNext, isFavoriteCacheKey, isWeeklyCacheKey, visibleVideoItems, weeklyCacheKey } from '@/market/feedPager'
 import { fitVideoGrid, playCountLabel } from '@/market/feedPresentation'
 import { FEED_SOURCES, fetchFeeds, fetchWeeklyIssues } from '@/market/feedService'
 import { captureGatewayConnection } from '@/market/gatewayRequest'
+import { GatewayError, isBiliIdentityError } from '@/market/gatewayTransport'
 import { createPageGesture, wheelDirection } from '@/market/pageGesture'
 import { createProgressReporter } from '@/market/progressReporter'
 import { formatVideoTime } from '@/market/videoHistory'
@@ -29,6 +30,7 @@ import { openVideoPreferences } from '@/plugins/window'
 import { useMarketStore } from '@/stores/market'
 
 import FeedContextPicker from './FeedContextPicker.vue'
+import TabStrip from './TabStrip.vue'
 import VideoPlayer from './VideoPlayer.vue'
 
 const props = defineProps<{ hiddenForPlayback: boolean }>()
@@ -36,8 +38,8 @@ const props = defineProps<{ hiddenForPlayback: boolean }>()
 const { t } = useI18n()
 
 const marketStore = useMarketStore()
-const sources = [...FEED_SOURCES, { key: 'history' }, { key: 'favorites' }] as const
-const sourceLabels = { rcmd: 'recommendations', weekly: 'weekly', rank: 'ranking', dynamic: 'following', history: 'history', favorites: 'favorites' } as const
+const sources = [...FEED_SOURCES, { key: 'watchLater' }, { key: 'history' }, { key: 'favorites' }] as const
+const sourceLabels = { rcmd: 'recommendations', weekly: 'weekly', rank: 'ranking', dynamic: 'following', watchLater: 'watchLater', history: 'history', favorites: 'favorites' } as const
 const source = ref<VideoSource | 'favorites'>('rcmd')
 const favoritesState = shallowRef<BiliFavoritesState>({ folders: [], loaded: false, loading: false, refreshing: false, error: '' })
 const weekly = createWeeklyIssuesSession({
@@ -54,7 +56,7 @@ const cacheKey = computed(() => source.value === 'favorites'
   : source.value === 'weekly' && weeklyState.value.selectedNumber
     ? weeklyCacheKey(weeklyState.value.selectedNumber)
     : source.value)
-const privateSource = computed(() => source.value === 'history' || source.value === 'favorites')
+const privateSource = computed(() => source.value === 'watchLater' || source.value === 'history' || source.value === 'favorites')
 const refreshingFavorites = computed(() => favoritesState.value.refreshing)
 const pagerVersion = ref(0)
 const playing = ref<FeedItem | null>(null)
@@ -62,6 +64,10 @@ const playingContext = shallowRef<PlaybackContext>()
 const playingHistory = shallowRef<readonly BiliHistoryItem[]>([])
 const playingReporter = shallowRef<ProgressReporter>()
 const syncMessage = ref('')
+const changing = ref('')
+const saved = ref(new Set<string>())
+const queueError = ref('')
+let recheckedRevision: string | undefined
 let accountReporter: ProgressReporter | undefined
 const accountSignal = shallowRef(new AbortController())
 const playerRef = ref<{ stop: () => void }>()
@@ -79,6 +85,17 @@ const pager = createFeedPager({
     const context = accountState.value.context
     if (!context) throw new Error(t('panelText.video.accountError'))
     if (isFavoriteCacheKey(selected)) return favorites.readPage(selected.slice('favorites:'.length), page)
+    if (selected === 'watchLater') {
+      if (!context.identity) throw new Error(t('panelText.video.login'))
+      try {
+        const result = await fetchWatchLater(context.identity, context.connection, page)
+        if (samePlaybackContext(context, accountState.value.context)) recheckedRevision = undefined
+        return result
+      } catch (error) {
+        checkQueueIdentity(context, error)
+        throw new Error(queueMessage(error))
+      }
+    }
     if (selected === 'history') {
       const result = await account.readPage(cursor)
       return { ...result, items: cloudHistoryItems(result.items), hasMore: result.hasMore && Boolean(result.nextCursor) }
@@ -113,6 +130,9 @@ const account = createBiliHistorySession({
     contentRefreshRequest += 1
     pager.invalidate()
     accountSignal.value.abort()
+    changing.value = ''
+    saved.value.clear()
+    queueError.value = ''
     accountReporter = undefined
     syncMessage.value = ''
     stop()
@@ -126,7 +146,17 @@ const pageState = computed(() => {
   void pagerVersion.value
   return pager.snapshot(cacheKey.value)
 })
-const displayItems = computed(() => visibleVideoItems(pageState.value).map(item => ({ ...item, playCount: playCountLabel(item) })))
+const displayItems = computed(() => visibleVideoItems(pageState.value).map((item) => {
+  let progress = 0
+  if (item.source === 'watchLater' && item.durationSec) {
+    const recent = accountState.value.rows.find(row => row.bvid === item.bvid && row.cid === item.cid)
+    const seconds = recent ? recent.completed ? -1 : recent.positionSec : item.progressSec ?? 0
+    progress = seconds === -1 ? 100 : Math.min(100, seconds / item.durationSec * 100)
+  }
+  const inQueue = item.bvid && (saved.value.has(item.bvid) || pager.snapshot('watchLater').items.some(row => row.bvid === item.bvid))
+  const action = item.source === 'watchLater' ? 'removeLater' : inQueue ? 'addedLater' : 'addLater'
+  return { ...item, progress, action, playCount: playCountLabel(item) }
+}))
 const needsLogin = computed(() => privateSource.value && !accountState.value.checking && accountState.value.status?.logged === false)
 const loading = computed(() => !displayItems.value.length && (accountState.value.checking || pageState.value.loading || (source.value === 'favorites' && favoritesState.value.loading) || (source.value === 'weekly' && weeklyState.value.loading)))
 const errorMessage = computed(() => (source.value === 'favorites' ? favoritesState.value.error : source.value === 'weekly' ? weeklyState.value.error : '') || pageState.value.error || (privateSource.value ? accountState.value.error : ''))
@@ -136,6 +166,7 @@ const footerLabel = computed(() => source.value === 'rank' && pageState.value.fa
 const hasFooterContext = computed(() => Boolean(footerLabel.value || (source.value === 'favorites' && favoritesState.value.folders.length) || (source.value === 'weekly' && weeklyState.value.issues.length)))
 const emptyMessage = computed(() => {
   if (source.value === 'favorites') return favoritesState.value.folders.length ? t('panelText.video.emptyFolder') : t('panelText.video.noFolders')
+  if (source.value === 'watchLater') return t('panelText.video.emptyLater')
   if (source.value === 'history') return t('panelText.video.emptyHistory')
   return source.value === 'dynamic' ? t('panelText.video.emptyFollowing') : t('panelText.video.emptyFeed')
 })
@@ -146,6 +177,45 @@ const token = computed(() => marketStore.bearerToken.trim())
 function coverOf(item: FeedItem) {
   if (!item.cover?.startsWith('/v1/media/cover?')) return ''
   return `${baseUrl.value}${item.cover}&token=${encodeURIComponent(token.value)}`
+}
+
+function queueMessage(error: unknown) {
+  if (error instanceof GatewayError && (error.status === 404 || error.status === 501)) return t('panelText.video.updateGateway')
+  return error instanceof Error ? error.message : t('panelText.video.laterError')
+}
+
+function checkQueueIdentity(context: PlaybackContext, error: unknown) {
+  if (disposed || !samePlaybackContext(context, accountState.value.context) || !isBiliIdentityError(error)) return
+  // An expired upstream permission must not cause an endless status/list retry loop.
+  if (context.identity && context.identity.revision !== recheckedRevision) {
+    recheckedRevision = context.identity.revision
+    void refreshIdentity(true)
+  }
+}
+
+async function changeQueue(item: FeedItem) {
+  const context = accountState.value.context
+  if (!context?.identity || accountState.value.checking || changing.value || !item.bvid) return
+  const removing = item.source === 'watchLater'
+  if (removing ? !item.aid : saved.value.has(item.bvid)) return
+  const signal = accountSignal.value.signal
+  changing.value = item.id
+  queueError.value = ''
+  try {
+    await changeWatchLater(context.identity, context.connection, removing
+      ? { action: 'remove', aid: item.aid! }
+      : { action: 'add', bvid: item.bvid })
+    if (disposed || signal.aborted) return
+    if (removing) saved.value.delete(item.bvid)
+    else saved.value.add(item.bvid)
+    await pager.watchLaterChanged(removing ? item.id : undefined)
+  } catch (error) {
+    if (disposed || signal.aborted) return
+    if (pageState.value.items.some(row => row.id === item.id)) queueError.value = queueMessage(error)
+    checkQueueIdentity(context, error)
+  } finally {
+    if (!disposed && !signal.aborted) changing.value = ''
+  }
 }
 
 async function ensureSource() {
@@ -291,6 +361,8 @@ async function refreshWeekly(context: PlaybackContext, number?: number) {
 
 async function refresh() {
   stop()
+  queueError.value = ''
+  saved.value.clear()
   const selected = source.value
   const selectedIssue = weeklyState.value.selectedNumber
   const initialWeeklyContext = accountState.value.context
@@ -314,7 +386,7 @@ async function refresh() {
   const request = ++contentRefreshRequest
   await account.refreshStatus()
   if (disposed || request !== contentRefreshRequest || !accountState.value.context) return
-  if (selected === 'history' && !accountState.value.context.identity) return
+  if ((selected === 'history' || selected === 'watchLater') && !accountState.value.context.identity) return
   if (selected === 'weekly') {
     const context = accountState.value.context
     await refreshWeekly(context, samePlaybackContext(initialWeeklyContext, context) ? selectedIssue : undefined)
@@ -349,6 +421,7 @@ useEventListener(document, 'visibilitychange', () => {
 })
 watch(cacheKey, (selected) => {
   stop()
+  queueError.value = ''
   void pager.select(selected, false)
   void ensureSource()
 })
@@ -385,11 +458,12 @@ defineExpose({ refresh, pause: stop })
 
 <template>
   <div class="fun-panel">
-    <div
+    <TabStrip
       v-if="!playing"
       :aria-label="t('panelText.video.source')"
       class="sources"
       role="group"
+      :selected="source"
     >
       <button
         v-for="option in sources"
@@ -402,7 +476,7 @@ defineExpose({ refresh, pause: stop })
       >
         {{ t(`panelText.video.${sourceLabels[option.key]}`) }}
       </button>
-    </div>
+    </TabStrip>
 
     <VideoPlayer
       v-if="playing && playingContext && playingReporter"
@@ -451,6 +525,11 @@ defineExpose({ refresh, pause: stop })
                     loading="lazy"
                     :src="coverOf(item)"
                   >
+                  <span
+                    v-if="item.progress > 0"
+                    class="queue-progress"
+                    :style="{ width: `${item.progress}%` }"
+                  />
                   <span class="thumb-labels">
                     <span
                       v-if="source === 'history' && item.stat"
@@ -475,6 +554,37 @@ defineExpose({ refresh, pause: stop })
                 </span>
                 <span class="title">{{ item.title }}</span>
                 <span class="author">{{ item.author }}</span>
+              </button>
+              <button
+                v-if="accountState.context?.identity && item.bvid"
+                :aria-label="`${t(`panelText.video.${item.action}`)} · ${item.title}`"
+                class="queue-action"
+                :disabled="accountState.checking || Boolean(changing) || item.action === 'addedLater'"
+                :title="t(`panelText.video.${item.action}`)"
+                type="button"
+                @click.stop="changeQueue(item)"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                >
+                  <path
+                    v-if="item.action === 'removeLater'"
+                    d="M4 4l8 8M12 4l-8 8"
+                  />
+                  <path
+                    v-else-if="item.action === 'addedLater'"
+                    d="m2.5 8 3.6 3.6 7.4-7.5"
+                  />
+                  <g v-else>
+                    <circle
+                      cx="8"
+                      cy="8"
+                      r="6"
+                    />
+                    <path d="M8 4.5V8l2.6 1.6" />
+                  </g>
+                </svg>
               </button>
             </div>
           </div>
@@ -553,8 +663,14 @@ defineExpose({ refresh, pause: stop })
               v-else-if="footerLabel"
               class="footer-label"
             >{{ footerLabel }}</span>
+            <span
+              v-if="queueError"
+              class="status-message queue-error"
+              role="alert"
+              :title="queueError"
+            >{{ queueError }}</span>
             <div
-              v-if="statusText && (displayItems.length || (source === 'favorites' && favoritesState.folders.length))"
+              v-else-if="statusText && (displayItems.length || (source === 'favorites' && favoritesState.folders.length))"
               class="footer-error"
               :class="{ compact: hasFooterContext }"
             >
@@ -628,15 +744,15 @@ defineExpose({ refresh, pause: stop })
 }
 
 .sources {
-  display: grid;
   box-sizing: border-box;
   height: 26px;
-  min-height: 26px;
-  flex-shrink: 0;
-  grid-template-columns: 1fr 1.5fr 1fr 1fr 1fr 1fr;
-  align-items: center;
-  gap: var(--tab-gap);
+  flex: none;
   border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
+}
+
+.sources .group-tab {
+  flex: 1 0 auto;
+  padding-inline: 5px;
 }
 
 button:focus-visible {
@@ -674,6 +790,7 @@ button:focus-visible {
 }
 
 .card-wrap {
+  position: relative;
   min-width: 0;
   min-height: 0;
 }
@@ -718,6 +835,56 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.queue-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--panel-selected);
+  pointer-events: none;
+}
+
+.queue-action {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 65%);
+  color: white;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.queue-action svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.card-wrap:hover .queue-action,
+.card-wrap:focus-within .queue-action {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.queue-action:disabled {
+  cursor: default;
+}
+
+.queue-error {
+  color: var(--panel-danger);
 }
 
 .thumb-labels {
