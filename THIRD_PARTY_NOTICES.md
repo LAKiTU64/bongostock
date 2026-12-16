@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-本文件记录 BongoStock 当前使用的第三方代码、素材和接口。
+本文件列出 BongoStock 使用的第三方代码、素材与接口，并注明交互设计的参考来源。
 
 ## BongoCat
 
@@ -14,12 +14,20 @@ BongoStock 以 BongoCat 桌面应用为基础开发。沿用的 MIT 许可原文
 
 - Project: <https://github.com/chanke17/KuroCat-Workshop>
 - Author: chanke17
-- License: MIT。原文见 `public/vendor/kurocat/LICENSE`。
+- License: MIT。原文见 [随附的许可证](public/vendor/kurocat/LICENSE)。
 - Source revision: `254f18feccb049cc70c8613f31ac9c3411916b6c`
 
 桌宠使用该版本的 `renderer.js`、`spec.js`、四款 `skins/*.kurocat` 内置猫咪和 `assets/special/` 渲染素材。内嵌工坊由同一版本的编辑器和社区广场改编，复用客户端的皮肤导入与应用流程。同步上游时核对渲染和编辑器的素材依赖。
 
 BongoStock 的本地 MCP 使用工坊的皮肤规范。部分桌宠设置参照 [KuroCat v1.6.2](https://github.com/chanke17/KuroCat/tree/v1.6.2) 的行为实现。社区作品的署名和许可由各作品作者提供。
+
+## KuroCat（设计参考）
+
+- Project: [KuroCat · qianyiai](https://github.com/qianyiai/KuroCat)
+- Copyright (c) 2026 KuroCat Contributors
+- License: [MIT](https://github.com/qianyiai/KuroCat/blob/94a5bf3aed06ff6572327677be5d441b43ccc869/LICENSE)
+
+智能尾巴如何配合前爪、多个动作同时发生时如何取舍，以及盯盘提醒中陌生猫来访哈气的互动，参考了 qianyiai 的 KuroCat。BongoStock 自行实现这些行为，桌宠渲染器和内置皮肤来自上文的 KuroCat Workshop。
 
 ## Allo
 
@@ -32,6 +40,10 @@ BongoStock 字标使用 Allo 字形转换的 SVG 路径。
 ## 行情数据与资讯接口
 
 行情数据由用户配置的 HTTP/HTTPS 云端服务（BongoStock API v1 / Gateway）提供，客户端不内置任何本地行情数据源。资讯中心只访问用户配置的 BongoStock Gateway，由 Gateway 对接其配置的资讯提供方。数据接口、字段、可用性和许可可能变化，使用者应遵守数据提供方条款。BongoStock 不保证行情或资讯的完整性、实时性或交易适用性。
+
+## 哔哩哔哩（B 站）
+
+「刷视频」通过网关访问哔哩哔哩提供的列表、封面、视频和账号服务。扫码登录后，稍后再看、收藏和播放历史等操作使用所登录的 B 站账号。视频和封面等内容的权利归各自权利人所有。
 
 ## 应用依赖
 

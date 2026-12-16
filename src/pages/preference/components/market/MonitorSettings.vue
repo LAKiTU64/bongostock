@@ -78,7 +78,7 @@ function setStarredTab(visible: boolean) {
         class="settings-row"
       >
         <div class="rule">
-          <span>{{ rule.label }}</span><small>{{ rule.hint }}</small>
+          <span class="settings-row-label">{{ rule.label }}</span><small>{{ rule.hint }}</small>
         </div>
         <Switch
           :aria-label="rule.label"

@@ -16,11 +16,15 @@ import license from '../../../../../LICENSE?raw'
 
 const app = useAppStore()
 const { t } = useI18n()
-const repositoryName = new URL(BONGOSTOCK_REPOSITORY_LINK).pathname.slice(1)
 const links = [
-  { label: 'KuroCat Workshop · chanke17', href: 'https://github.com/chanke17/KuroCat-Workshop' },
-  { label: 'BongoCat · ayangweb', href: BONGOCAT_UPSTREAM_LINK },
+  { label: 'KuroCat Workshop', href: 'https://github.com/chanke17/KuroCat-Workshop' },
+  { label: 'KuroCat', href: 'https://github.com/qianyiai/KuroCat' },
+  { label: 'BongoCat', href: BONGOCAT_UPSTREAM_LINK },
 ]
+
+function repositoryName(href: string) {
+  return new URL(href).pathname.slice(1)
+}
 
 async function copyInfo() {
   try {
@@ -72,7 +76,7 @@ async function openLogs() {
     >
       <span class="about-source">
         {{ t('pages.preference.about.labels.source') }}
-        <small class="settings-row-detail">{{ repositoryName }}</small>
+        <small class="settings-row-detail">{{ repositoryName(BONGOSTOCK_REPOSITORY_LINK) }}</small>
       </span>
       <i
         aria-hidden="true"
@@ -108,7 +112,10 @@ async function openLogs() {
       class="settings-row about-link"
       :href="item.href"
     >
-      {{ item.label }}
+      <span class="about-source">
+        {{ item.label }}
+        <small class="settings-row-detail">{{ repositoryName(item.href) }}</small>
+      </span>
       <i
         aria-hidden="true"
         class="i-lucide:arrow-up-right"

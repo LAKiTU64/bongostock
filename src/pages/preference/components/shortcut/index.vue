@@ -160,7 +160,7 @@ onScopeDispose(() => {
         :key="key"
         class="settings-row"
       >
-        <div class="shortcut-label">
+        <div class="settings-row-label shortcut-label">
           <span>{{ label(key) }}</span>
           <div
             v-if="key === 'bossKey'"
