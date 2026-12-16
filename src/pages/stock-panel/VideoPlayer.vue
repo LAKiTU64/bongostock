@@ -387,7 +387,7 @@ defineExpose({ stop })
       <div
         v-if="showParts"
         :aria-label="t('panelText.video.parts')"
-        class="parts-list"
+        class="parts-list panel-scroll"
       >
         <button
           v-for="part in parts"
@@ -604,6 +604,8 @@ video::-webkit-media-controls {
   background: rgb(var(--panel-tint-rgb) / 8%);
 }
 .parts-list {
+  --panel-tint-rgb: 255 255 255;
+
   position: absolute;
   z-index: 1;
   inset: 23px 0 26px;

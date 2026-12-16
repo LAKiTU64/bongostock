@@ -152,7 +152,7 @@ onUnmounted(() => close())
       :id="menuId"
       ref="menu"
       :aria-label="pickerLabel"
-      class="folder-menu"
+      class="folder-menu panel-scroll"
       role="menu"
     >
       <button
@@ -251,8 +251,6 @@ onUnmounted(() => close())
   border-radius: 7px;
   background: var(--panel-surface);
   box-shadow: 0 2px 7px rgb(var(--panel-tint-rgb) / 12%);
-  scrollbar-color: var(--panel-scrollbar) transparent;
-  scrollbar-width: thin;
 }
 
 .folder-option {
