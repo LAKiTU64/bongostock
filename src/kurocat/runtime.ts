@@ -65,6 +65,7 @@ export interface KurocatState {
   rightPawActive: boolean
   hindFoot: Point
   hindFootActive: number
+  tailStroke?: Point & { reach: number, lift: number }
   tailTypingTarget: number
   tailTyping: number
   tailTypingVel: number
@@ -100,8 +101,8 @@ interface KurocatRenderer {
   MOUSE_BASE: Point
   createDefaultState: () => KurocatState
   mapKeyboardEventToCap: (event: Pick<KeyboardEvent, 'code'>) => KurocatKeycap
-  triggerKeyTap: (state: KurocatState, skin: KurocatSkin, cap: KurocatKeycap) => void
-  triggerMouseClick: (state: KurocatState, skin: KurocatSkin, isRight: boolean) => void
+  triggerKeyTap: (state: KurocatState, skin: KurocatSkin, cap: KurocatKeycap, feedbackOnly?: boolean) => void
+  triggerMouseClick: (state: KurocatState, skin: KurocatSkin, isRight: boolean, feedbackOnly?: boolean) => void
   hitTestCat: (point: Point, skin: KurocatSkin, state: KurocatState) => KurocatZone
   stepPhysicsExtras: (state: KurocatState, skin: KurocatSkin, pose: 'idle' | 'typing' | 'drag', dt: number) => void
   drawScene: (context: CanvasRenderingContext2D, skin: KurocatSkin, state: KurocatState, options?: SceneOptions) => void

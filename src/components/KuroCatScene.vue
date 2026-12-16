@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { error as logError } from '@tauri-apps/plugin-log'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { KeyboardSkinEntry } from '@/kurocat/catalog'
 import type { KurocatRuntime, KurocatSkin, KurocatState, KurocatZone } from '@/kurocat/runtime'
-import type { TypingMode } from '@/kurocat/typing'
 import type { PetEffects, PetFrameRate } from '@/stores/cat'
 import type { CounterColors } from '@/utils/widgetColors'
 import type { Point, Rect } from '@/utils/windowGeometry'
 
+import { PetBehavior } from '@/kurocat/behavior'
 import { createHissRenderer, HISS_SECONDS } from '@/kurocat/hiss'
 import { loadKurocat } from '@/kurocat/runtime'
 import siamese from '@/kurocat/siamese.kurocat?raw'
@@ -24,7 +24,7 @@ const props = defineProps<{
   keyboard: KeyboardSkinEntry
   keyboardMarquee: boolean
   secureInput: boolean
-  typingMode: TypingMode
+  smartTail: boolean
   effects?: PetEffects
   musicHeadphones?: boolean
   chime?: string
@@ -39,7 +39,8 @@ const counterStyle = computed(() => resolveCounterColors(props.counterColors, pr
 const canvas = ref<HTMLCanvasElement>()
 const counter = ref<HTMLButtonElement>()
 let hitProbe: CanvasRenderingContext2D | null = null
-const dragging = ref(false)
+const behavior = shallowReactive(new PetBehavior())
+const dragging = computed(() => behavior.dragging)
 const sleepAfterMs = 24_000
 const mouseMoveThreshold = 4
 const pointerMoveWindowMs = 140
@@ -61,22 +62,24 @@ let lastMouseMotionAt = -Infinity
 let mouseTargetX = 0
 let mouseTargetY = 0
 let petZone: 'head' | 'body' = 'head'
-let petUntil = 0
 let disposed = false
-let alertStarted: number | undefined
 let drawHiss: ReturnType<typeof createHissRenderer> | undefined
 
 function playMonitorAlert() {
-  if (!runtime || !context || !props.visible || props.secureInput || document.hidden || dragging.value || disposed) return false
-  // A preview and a real alert may coincide. Never restart a running encounter.
+  const now = performance.now()
+  if (!runtime || !context || disposed) return false
+  // A live notification overlapping a preview is covered by the same encounter.
+  if (behavior.alerting) return true
+  if (!behavior.startAlert(now)) return false
   drawHiss ??= createHissRenderer(runtime, runtime.spec.resolveSkin(JSON.parse(siamese)))
-  alertStarted ??= performance.now()
+  keyboard?.cancelGestures()
+  lastActivityAt = now
   scheduleFrame()
   return true
 }
 
 function stopMonitorAlert() {
-  alertStarted = undefined
+  behavior.stopAlert()
 }
 
 function cancelFrame() {
@@ -113,10 +116,11 @@ function drawFrame(frameTime: number) {
   }
   const elapsed = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.22) : 0
   lastFrameAt = now
-  const sleeping = idleTime >= sleepAfterMs && !props.musicHeadphones && !keyboard?.active && !props.secureInput
-  const petting = props.effects?.petting !== false && !isDragging && now < petUntil
+  const seconds = behavior.alertSeconds(now, HISS_SECONDS)
+  const sleeping = !behavior.alerting && idleTime >= sleepAfterMs && !props.musicHeadphones && !keyboard?.active && !props.secureInput
+  const petting = props.effects?.petting !== false && behavior.isPetting(now)
   const mouseMoving = now - lastMouseMotionAt < pointerMoveWindowMs
-  const holdingMouse = !isDragging && !petting && now - lastMouseMotionAt < 750
+  const holdingMouse = !petting && now - lastMouseMotionAt < 750
   const blend = 1 - Math.exp(-9 * elapsed)
   const mouseBlend = 1 - Math.exp(-15 * elapsed)
 
@@ -142,7 +146,7 @@ function drawFrame(frameTime: number) {
   state.showKeyLegends = props.effects?.keyLegends !== false
   state.showKeyBadges = props.effects?.keyBadges !== false
   state.showMouseBadges = props.effects?.mouseBadges !== false
-  state.allowAnger = props.effects?.anger !== false
+  state.allowAnger = props.effects?.anger !== false && behavior.canMoveLimbs && !props.secureInput
   state.musicHeadphones = props.musicHeadphones === true && !sleeping && !isDragging
   const blink = state.time % 4.4
   state.blinkProgress = props.secureInput
@@ -157,7 +161,7 @@ function drawFrame(frameTime: number) {
     else delete state.keyGlow[key]
   }
 
-  const typing = keyboard?.step(props.skin, props.typingMode, now, elapsed, holdingMouse)
+  const typing = keyboard?.step(now, elapsed, holdingMouse, behavior.canMoveLimbs)
   runtime.renderer.stepPhysicsExtras(state, props.skin, isDragging && props.effects?.dragAnimation !== false ? 'drag' : typing ? 'typing' : 'idle', Math.min(elapsed, 0.045))
   if (props.secureInput) state.dizzyIntensity = 0
   context.save()
@@ -175,11 +179,9 @@ function drawFrame(frameTime: number) {
     context.scale(1 - 2 * padding, 1 - 2 * padding)
   }
   const options = { kbTheme: props.keyboard.id, whiteOutline: props.effects?.whiteOutline }
-  const seconds = alertStarted === undefined ? Infinity : (now - alertStarted) / 1000
-  if (drawHiss && seconds < HISS_SECONDS) {
+  if (drawHiss && seconds !== undefined) {
     drawHiss(context, seconds, props.skin, state, options)
   } else {
-    alertStarted = undefined
     runtime.renderer.drawScene(context, props.skin, state, options)
   }
   context.restore()
@@ -219,7 +221,7 @@ function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
   if (zone === 'none' && y < 120 && runtime.renderer.hitTestCat({ x, y: y + 20 }, props.skin, state) === 'head') zone = 'head'
   // The visitor and the standing cat extend outside the normal seated hit zones.
   // Only painted pixels in that area should intercept a click.
-  const encounter = alertStarted !== undefined && y < 240
+  const encounter = behavior.alerting && y < 240
   if ((!encounter && zone === 'none') || !hitProbe) return zone
 
   // Probe just the pointer pixel without putting the animated canvas into readback mode.
@@ -238,10 +240,9 @@ function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
 }
 
 function pet(zone: 'head' | 'body', duration: number) {
-  if (props.effects?.petting === false || alertStarted !== undefined) return
   const now = performance.now()
+  if (props.effects?.petting === false || !behavior.pet(now, duration)) return
   petZone = zone
-  petUntil = Math.max(petUntil, now + duration)
   lastActivityAt = now
   scheduleFrame()
 }
@@ -286,30 +287,33 @@ function movePointer(point: Point, window: Rect) {
 }
 
 function press(kind: 'KeyboardPress' | 'MousePress', key: string) {
-  if (!keyboard || !props.visible || document.hidden || dragging.value) return
+  if (!keyboard || !behavior.acceptsInput) return
   const now = performance.now()
   lastActivityAt = now
-  keyboard.press(kind, key, props.skin, now)
+  // The paw rests on the mouse longer than the actual movement. A resting
+  // paw is free to type; only recent motion or a held button reserves it.
+  keyboard.press(kind, key, props.skin, now, {
+    mouseMoving: now - lastMouseMotionAt < pointerMoveWindowMs && !behavior.isPetting(now),
+    feedbackOnly: !behavior.canMoveLimbs,
+  })
   scheduleFrame()
 }
 
 function release(kind: 'KeyboardRelease' | 'MouseRelease', key: string) {
-  keyboard?.release(kind, key)
+  keyboard?.release(kind, key, performance.now())
 }
 
 function startDrag() {
-  stopMonitorAlert()
-  dragging.value = true
+  behavior.startDrag()
   lastMouseMotionAt = -Infinity
   keyboard?.reset()
-  petUntil = 0
   scheduleFrame()
 }
 
 function endDrag() {
   if (!dragging.value) return
 
-  dragging.value = false
+  behavior.endDrag()
   lastActivityAt = performance.now()
   scheduleFrame()
 }
@@ -317,8 +321,10 @@ function endDrag() {
 defineExpose({ playMonitorAlert, stopMonitorAlert, movePointer, press, release, startDrag, endDrag, targetAt, pet })
 
 function onVisibilityChange() {
-  if (!props.visible || document.hidden) {
-    stopMonitorAlert()
+  const visible = props.visible && !document.hidden
+  behavior.setEnvironment(visible, props.secureInput)
+  if (!visible) {
+    lastMouseMotionAt = -Infinity
     keyboard?.reset()
   }
   scheduleFrame()
@@ -336,11 +342,11 @@ function prepareAppearance() {
 
 watch(() => [props.keyboard, props.skin], prepareAppearance)
 watch(() => props.skin, () => {
-  stopMonitorAlert()
+  behavior.clearTransient()
   keyboard?.reset()
 })
 watch(() => props.secureInput, (secure) => {
-  if (secure) stopMonitorAlert()
+  behavior.setEnvironment(props.visible && !document.hidden, secure)
   keyboard?.setSecureInput(secure)
   lastActivityAt = performance.now()
   scheduleFrame()
@@ -348,7 +354,9 @@ watch(() => props.secureInput, (secure) => {
 watch(() => props.frameRate, () => {
   nextFrameAt = 0
 })
-watch(() => props.visible, onVisibilityChange)
+watch(() => props.visible, onVisibilityChange, { immediate: true, flush: 'sync' })
+watch(() => props.smartTail, enabled => keyboard?.setSmartTail(enabled), { flush: 'sync' })
+watch(() => props.chime, chime => behavior.announce(chime ?? ''), { immediate: true })
 watch(() => props.pixelRatio, resize, { flush: 'post' })
 
 onMounted(async () => {
@@ -364,9 +372,10 @@ onMounted(async () => {
     hitProbe = probe.getContext('2d', { willReadFrequently: true })
     runtime = loaded
     state = runtime.renderer.createDefaultState()
-    keyboard = new PetTyping(runtime.renderer, state)
+    keyboard = new PetTyping(runtime.renderer, state, props.smartTail)
     keyboard.setSecureInput(props.secureInput)
     prepareAppearance()
+    behavior.setEnvironment(props.visible && !document.hidden, props.secureInput)
     resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(element)
     document.addEventListener('visibilitychange', onVisibilityChange)
@@ -387,9 +396,9 @@ onUnmounted(() => {
 
 <template>
   <output
-    v-if="chime"
+    v-if="behavior.chime"
     class="hourly-chime"
-  >{{ chime }}</output>
+  >{{ behavior.chime }}</output>
   <canvas
     ref="canvas"
     aria-hidden="true"

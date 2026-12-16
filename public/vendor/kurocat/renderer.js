@@ -227,6 +227,19 @@
       y: idleTip.y + (target.y - idleTip.y) * reach
     };
 
+    // Sweep around the outside of the hip before crossing the front paws.
+    // Keep both endpoints unchanged so the stroke joins the live idle curve.
+    if (state.tailStroke) {
+      const cross = clamp((idleTip.x - target.x) / 125, 0, 1);
+      const arc = 4 * reach * (1 - reach);
+      baseC1.x += cross * (reach * 34 + arc * 8);
+      baseC1.y -= cross * reach;
+      baseC2.x += cross * (reach * 54 + arc * 28);
+      baseC2.y += cross * (reach * 38 + arc * 10) - state.tailStroke.lift;
+      baseTip.x += arc * (6 + cross * 27);
+      baseTip.y += arc * (cross * 14 - 5) - state.tailStroke.lift;
+    }
+
     const sleepWag = Math.sin(p * 0.6) * 2.0;
     const wrapRoot = { x: seatX + 40 + shift, y: seatY - 2 };
     const wrapC1 = { x: seatX + 54 + shift, y: seatY + 13 };
@@ -5904,7 +5917,7 @@
     return [nVal, nVel];
   }
 
-  function triggerKeyTap(state, skin, cap) {
+  function triggerKeyTap(state, skin, cap, feedbackOnly = false) {
     const chosen = cap || KEYCAPS[Math.floor(Math.random() * KEYCAPS.length)];
     state.keyGlow[chosen.id] = 1.0;
 
@@ -5915,7 +5928,7 @@
 
     const badgeLabel = chosen.isSpace ? 'SPACE' : chosen.legend;
 
-    if (skin && (skin.typingStyle === 'douni' || skin.renderStyle === 'douni')) {
+    if (!feedbackOnly && skin && (skin.typingStyle === 'douni' || skin.renderStyle === 'douni')) {
       const info = v2KeyCellInfo(chosen);
       const useLeft = info.prefersLeftPaw;
       state.douniSlapTimer = 0.28;
@@ -5965,7 +5978,7 @@
       return chosen;
     }
 
-    if (skin && (skin.renderStyle === 'damiao' || skin.renderStyle === 'naimi')) {
+    if (!feedbackOnly && skin && (skin.renderStyle === 'damiao' || skin.renderStyle === 'naimi')) {
       const su = 1 - (chosen.xUnits + chosen.widthUnits * 0.5);
       const sv = 1 - (chosen.row + 0.5) / 5;
       const kp = alfieKeyboardPoint(su, sv, ALFIE_PROFILES[skin.renderStyle]);
@@ -5987,36 +6000,40 @@
     const su = 1 - (chosen.xUnits + chosen.widthUnits * 0.5);
     const sv = 1 - (chosen.row + 0.5) / 5;
     const pt = screenQuadPoint(su, sv, state.levelKeyboard === false);
-    if (pt.x < 188) {
-      state.leftPaw = { x: pt.x, y: pt.y };
-      state.leftPawActive = true;
-    } else {
-      state.rightPaw = { x: pt.x, y: pt.y };
-      state.rightPawActive = true;
+    if (!feedbackOnly) {
+      if (pt.x < 188) {
+        state.leftPaw = { x: pt.x, y: pt.y };
+        state.leftPawActive = true;
+      } else {
+        state.rightPaw = { x: pt.x, y: pt.y };
+        state.rightPawActive = true;
+      }
     }
     state.earTwitch = (pt.x < 188 ? -0.9 : 0.9);
     spawnBadge(state, badgeLabel, pt.x, pt.y - 10);
     return chosen;
   }
 
-  function triggerMouseClick(state, skin, isRight) {
+  function triggerMouseClick(state, skin, isRight, feedbackOnly = false) {
     state.mousePress = 1.0;
     if (isRight) state.mousePressRight = 1.0;
     else state.mousePressLeft = 1.0;
     const label = isRight ? 'RMB' : 'LMB';
-    if (skin && skin.renderStyle === 'douni') {
+    if (!feedbackOnly && skin && skin.renderStyle === 'douni') {
       state.douniSlapTimer = 0;
       state.douniMouseTimer = 1.25;
       spawnBadge(state, label, 82, 150);
-    } else if (skin && (skin.renderStyle === 'damiao' || skin.renderStyle === 'naimi')) {
+    } else if (!feedbackOnly && skin && (skin.renderStyle === 'damiao' || skin.renderStyle === 'naimi')) {
       state.alfieMouseTimer = 0.65;
       state.alfieLeftTimer = 0;
       const f = ALFIE_PROFILES[skin.renderStyle];
       const stg = alfieStageRect(skin.renderStyle);
       spawnBadge(state, label, stg.x + f.mouse.x * stg.w, stg.y + f.mouse.y * stg.h - 14);
     } else {
-      state.leftPaw = { x: MOUSE_BASE.x + (state.mouseOffsetX || 0), y: MOUSE_BASE.y + (state.mouseOffsetY || 0) - 2 };
-      state.leftPawActive = true;
+      if (!feedbackOnly) {
+        state.leftPaw = { x: MOUSE_BASE.x + (state.mouseOffsetX || 0), y: MOUSE_BASE.y + (state.mouseOffsetY || 0) - 2 };
+        state.leftPawActive = true;
+      }
       spawnBadge(state, label, MOUSE_BASE.x, MOUSE_BASE.y - 16);
     }
   }
@@ -6422,19 +6439,26 @@
       }
     }
 
-    // 4-key tail typing + playful tail hover flick springs
-    const tailTypeTarget = (!wantDrag && state.dizzyIntensity < 0.25 && state.lieIntensity < 0.35)
-      ? (state.tailTypingTarget || 0) : 0;
-    const [ttV, ttVel] = stepSpring(state.tailTyping || 0, state.tailTypingVel || 0, tailTypeTarget, dt, 180, 17);
-    state.tailTyping = clamp(ttV, 0, 1);
-    state.tailTypingVel = ttVel;
-    if (state.tailTipGoal) {
-      const curTip = state.tailTip || { x: 256, y: 248 };
-      const kTip = Math.min(1, dt * 22);
-      state.tailTip = {
-        x: lerpNum(curTip.x, state.tailTipGoal.x, kTip),
-        y: lerpNum(curTip.y, state.tailTipGoal.y, kTip)
-      };
+    // A timed stroke already supplies eased motion. Keep the spring path for
+    // the workshop, where the target is a simple on/off value.
+    const canType = !wantDrag && state.dizzyIntensity < 0.25 && state.lieIntensity < 0.35;
+    if (state.tailStroke) {
+      state.tailTyping = canType ? state.tailStroke.reach : 0;
+      state.tailTypingVel = 0;
+      state.tailTip = state.tailStroke;
+    } else {
+      const tailTypeTarget = canType ? (state.tailTypingTarget || 0) : 0;
+      const [ttV, ttVel] = stepSpring(state.tailTyping || 0, state.tailTypingVel || 0, tailTypeTarget, dt, 180, 17);
+      state.tailTyping = clamp(ttV, 0, 1);
+      state.tailTypingVel = ttVel;
+      if (state.tailTipGoal) {
+        const curTip = state.tailTip || { x: 256, y: 248 };
+        const kTip = Math.min(1, dt * 22);
+        state.tailTip = {
+          x: lerpNum(curTip.x, state.tailTipGoal.x, kTip),
+          y: lerpNum(curTip.y, state.tailTipGoal.y, kTip)
+        };
+      }
     }
     const [tfx, tfxv] = stepSpring(state.tailFlickX || 0, state.tailFlickXVel || 0, 0, dt, 140, 11);
     state.tailFlickX = clamp(tfx, -26, 26); state.tailFlickXVel = tfxv;

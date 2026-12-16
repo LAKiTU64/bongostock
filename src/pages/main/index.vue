@@ -68,7 +68,7 @@ useAppShortcuts(() => {
 const monitor = useMonitor(() => catStore.window.visible && !discreet.value, true)
 const hasSignal = computed(() => !discreet.value && monitor.unread && !monitor.head?.quiet)
 function playMonitorAlert() {
-  if (hoverHidden.value || fullscreenHidden.value || !catStore.window.visible) return false
+  if (discreet.value || hoverHidden.value || fullscreenHidden.value || !catStore.window.visible) return false
   return kurocatScene.value?.playMonitorAlert() ?? false
 }
 
@@ -316,9 +316,9 @@ async function handleContextmenu(event: MouseEvent) {
         :pixel-ratio="displayScaleFactor"
         :secure-input="secureInput"
         :skin="selectedCat.skin"
-        :typing-mode="catStore.typingMode"
+        :smart-tail="catStore.smartTail"
         :unread="hasSignal"
-        :visible="catStore.window.visible && !fullscreenHidden"
+        :visible="catStore.window.visible && !fullscreenHidden && !hoverHidden"
         @toggle-panel="togglePanel"
       />
     </div>
