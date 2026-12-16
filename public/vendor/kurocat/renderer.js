@@ -1913,6 +1913,23 @@
       ctx.clip();
     }
 
+    // Project both lids with the eye surface; finish the blink from the
+    // current squint instead of waiting for a second mask to overtake it.
+    const lid = state.startle && state.startle.eyelid;
+    if (lid && lid.drop > 0) {
+      const open = 1 - closure;
+      const edge = -ry + 2 * ry * (closure + lid.drop * open);
+      const tilt = sign * ry * lid.slant * open;
+      const bend = ry * lid.drop * .13 * open;
+      ctx.beginPath();
+      ctx.moveTo(-rx-1,edge+tilt);
+      ctx.quadraticCurveTo(0,edge-bend,rx+1,edge-tilt);
+      ctx.lineTo(rx+1,ry+1);
+      ctx.lineTo(-rx-1,ry+1);
+      ctx.closePath();
+      ctx.clip();
+    }
+
     // Angry furrowed V-brow slant clipped cleanly inside the eye opening (Siamese-safe!)
     const anger = clamp(state.angerIntensity || 0, 0, 1);
     if (anger > 0.15) {
@@ -2420,7 +2437,7 @@
     ctx.restore();
   }
 
-  function drawIdleFrontLeg(ctx, top, bottom, isLeft, skin, outlineOnly = false) {
+  function drawIdleFrontLeg(ctx, top, bottom, isLeft, skin, outlineOnly = false, lift = 0) {
     if (isDazedSkin(skin)) {
       const sign = isLeft ? -1 : 1;
       const shoulder = { x: top.x + sign * 2.0, y: top.y + 9.0 };
@@ -2525,6 +2542,7 @@
         ctx.lineWidth = WHITE_OUTLINE_W * 1.8;
         ctx.lineCap = 'round';
         ctx.beginPath();
+        ctx.globalAlpha *= 1 - clamp(lift * 5, 0, 1);
         ctx.arc(bottom.x, bottom.y - 1.5, 7.2, 0.15, Math.PI - 0.15);
         ctx.stroke();
         ctx.restore();
@@ -2564,6 +2582,16 @@
     ctx.moveTo(top.x - sign * 7.0, top.y + 4);
     ctx.quadraticCurveTo(top.x - sign * 6.5, (top.y + bottom.y) * 0.5, bottom.x - sign * 6.0, bottom.y - 1);
     ctx.stroke();
+    // Close the inside edge as the paw leaves the desk, replacing the white rim.
+    if (lift > 0) {
+      ctx.globalAlpha *= Math.min(1, lift * 4);
+      if (isClassicBlackRim(skin)) ctx.strokeStyle = 'rgba(255,255,255,0.79)';
+      ctx.beginPath();
+      ctx.moveTo(bottom.x + sign * 7.5, bottom.y - 1);
+      ctx.quadraticCurveTo(bottom.x + sign * 7, bottom.y + 5.2, bottom.x + sign * 0.8, bottom.y + 5.2);
+      ctx.quadraticCurveTo(bottom.x - sign * 6.2, bottom.y + 5.2, bottom.x - sign * 6, bottom.y - 1);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -2598,6 +2626,19 @@
     const rIdleTop = { x: rs.x - lieS * 5.0, y: rs.y + lieS * 16.0 };
     const idleBotX = bd.idleBotX * bw * armSp - lieS * 4.5;
     const idleBotY = Math.max(Math.max(lIdleTop.y, rIdleTop.y) + 14.0, (seatY + 12.0 + (armLen - 1.0) * 16.0) + lieS * 12.0);
+
+    // Keep the seated arm textures and markings when the resident recoils.
+    const lifts = state.startle && state.startle.pawLift;
+    if (lifts && (lifts[0] > 0 || lifts[1] > 0)) {
+      for (let i = 0; i < 2; i++) {
+        const lift = lifts[i], sign = i ? 1 : -1;
+        const top = i ? rIdleTop : lIdleTop;
+        const x = seatX + sign * idleBotX + lift * (2.3 - sign * 4.6);
+        const y = idleBotY - lift * clamp(idleBotY - top.y - 17, 0, 35);
+        drawIdleFrontLeg(ctx, top, { x, y }, i === 0, skin, outlineOnly, lift);
+      }
+      return;
+    }
 
     const lPos = state.leftPaw, rPos = state.rightPaw;
     const lDist = Math.hypot(lPos.x - LEFT_PAW_REST.x, lPos.y - LEFT_PAW_REST.y);
@@ -7310,7 +7351,7 @@
     const seatY = SEAT_ANCHOR.y + lieS * 10.0;
     const bd = getBuild(skin);
     const headCenter = {
-      x: seatX + state.bodyTilt * 36 + state.headYaw * RIG.headShiftPerYaw - lieS * 4.0,
+      x: seatX + (state.startle ? state.startle.recoilX : 0) + state.bodyTilt * 36 + state.headYaw * RIG.headShiftPerYaw - lieS * 4.0,
       y: 126 + bd.headLift + state.headOffsetY + state.headPitch * 4.8 + breath * 1.1 + lieS * 60.0
     };
     const hasDecos = skin.decorations && skin.decorations.length > 0;
@@ -7323,6 +7364,17 @@
       drawMouse(ctx, state, kbTheme);
     }
     drawKeyboard(ctx, state, kbTheme, eyeTheme);
+
+    // Anchor the seated cat and its accessories at desk height. The desk,
+    // input feedback and counter stay in the untransformed scene.
+    const reaction = state.startle;
+    if (reaction) {
+      const surface = seatY + 14;
+      ctx.save();
+      ctx.translate(seatX + reaction.shift, surface - reaction.lift);
+      ctx.scale(reaction.scale, reaction.scale);
+      ctx.translate(-seatX, -surface);
+    }
 
     // 2-stage dizzy transform: wobble -> 90-deg sideways collapse onto the keyboard
     const fallAngle = -dizzyFall * 1.46 + Math.sin(state.time * 9.5) * 0.16 * preWobble;
@@ -7462,6 +7514,7 @@
     }
 
     drawMusicHeadphones(ctx, skin, state, headCenter);
+    if (reaction) ctx.restore();
     drawSparkles(ctx, state);
     drawFloatingBadges(ctx, state);
 

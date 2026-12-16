@@ -45,6 +45,19 @@ export interface KurocatState {
   passwordFieldFocused?: boolean
   sleepiness: number
   earFold: number
+  earTwitch: number
+  tailFlickX: number
+  tailFlickY: number
+  tailCurl: number
+  // A per-frame pose, never written back to the live input state.
+  startle?: {
+    scale: number
+    shift: number
+    lift: number
+    recoilX: number
+    eyelid: { drop: number, slant: number }
+    pawLift: [number, number]
+  }
   headOffsetY: number
   mouseOffsetX: number
   mouseOffsetY: number

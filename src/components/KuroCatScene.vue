@@ -219,7 +219,7 @@ function targetAt(clientX: number, clientY: number): KurocatZone | 'counter' {
   const y = vertical * 320
   let zone = runtime.renderer.hitTestCat({ x, y }, props.skin, state)
   if (zone === 'none' && y < 120 && runtime.renderer.hitTestCat({ x, y: y + 20 }, props.skin, state) === 'head') zone = 'head'
-  // The visitor and the standing cat extend outside the normal seated hit zones.
+  // The visitor and the recoiling cat can extend beyond the usual hit zones.
   // Only painted pixels in that area should intercept a click.
   const encounter = behavior.alerting && y < 240
   if ((!encounter && zone === 'none') || !hitProbe) return zone
