@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
 
+import type { TypingMode } from '@/kurocat/typing'
 import type { CounterColors } from '@/utils/widgetColors'
 
 import { DEFAULT_CAT_ID, DEFAULT_KEYBOARD_ID } from '@/kurocat/catalog'
+import { typingModes } from '@/kurocat/typing'
 import { normalizeColor } from '@/utils/widgetColors'
 
 export type PetFrameRate = '30' | '60' | 'unlimited'
@@ -43,6 +45,7 @@ export const useCatStore = defineStore('cat', () => {
   const catSkinId = ref(DEFAULT_CAT_ID)
   const keyboardSkinId = ref(DEFAULT_KEYBOARD_ID)
   const keyboardMarquee = ref(true)
+  const typingMode = ref<TypingMode>('both')
   const effects = reactive<PetEffects>({ ...defaultPetEffects })
   const counterColors = reactive<CounterColors>({ background: null, foreground: null })
   const hourlyAnnouncement = ref(true)
@@ -83,6 +86,7 @@ export const useCatStore = defineStore('cat', () => {
     counterColors.background = normalizeColor(counterColors.background)
     counterColors.foreground = normalizeColor(counterColors.foreground)
     if (!['30', '60', 'unlimited'].includes(window.frameRate)) window.frameRate = '60'
+    if (!typingModes.includes(typingMode.value)) typingMode.value = 'both'
     if (migrated.value) return
 
     window.visible = true
@@ -99,6 +103,7 @@ export const useCatStore = defineStore('cat', () => {
     catSkinId,
     keyboardSkinId,
     keyboardMarquee,
+    typingMode,
     effects,
     counterColors,
     hourlyAnnouncement,

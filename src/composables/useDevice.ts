@@ -39,12 +39,13 @@ interface KeyboardEvent {
   value: string
 }
 
-type DeviceEvent = MouseButtonEvent | MouseMoveEvent | KeyboardEvent
+type DeviceEvent = MouseButtonEvent | MouseMoveEvent | KeyboardEvent | { kind: 'SecureInput', value: boolean }
 
 interface DeviceFeedback {
   trackPointer: () => boolean
   movePointer: (point: CursorPoint, window: Rect) => boolean
   press: (kind: 'KeyboardPress' | 'MousePress', key: string) => void
+  release: (kind: 'KeyboardRelease' | 'MouseRelease', key: string) => void
   releaseDrag: () => void
   hoverHidden: (hidden: boolean) => void
 }
@@ -143,6 +144,7 @@ export function useDevice(feedback: DeviceFeedback) {
   let wasInWindow = false
   const altKeys = new Set<string>()
   const altHeld = ref(false)
+  const secureInput = ref(false)
 
   function resetHover() {
     clearTimeout(timer)
@@ -176,6 +178,15 @@ export function useDevice(feedback: DeviceFeedback) {
   }
 
   useTauriListen<DeviceEvent>(LISTEN_KEY.DEVICE_CHANGED, ({ payload }) => {
+    if (payload.kind === 'SecureInput') {
+      secureInput.value = payload.value
+      if (payload.value) {
+        altKeys.clear()
+        altHeld.value = false
+      }
+      return
+    }
+    if (secureInput.value && (payload.kind === 'KeyboardPress' || payload.kind === 'KeyboardRelease')) return
     if ((payload.kind === 'KeyboardPress' || payload.kind === 'KeyboardRelease')
       && (payload.value === 'Alt' || payload.value === 'AltGr')) {
       if (payload.kind === 'KeyboardPress') altKeys.add(payload.value)
@@ -183,6 +194,10 @@ export function useDevice(feedback: DeviceFeedback) {
       altHeld.value = altKeys.size > 0
     }
     if (payload.kind === 'MouseRelease' && payload.value === 'Left') feedback.releaseDrag()
+    if (payload.kind === 'KeyboardRelease' || payload.kind === 'MouseRelease') {
+      feedback.release(payload.kind, payload.value)
+      return
+    }
 
     if (payload.kind === 'KeyboardPress' || payload.kind === 'MousePress') {
       catStore.interactionCount += 1
@@ -205,5 +220,6 @@ export function useDevice(feedback: DeviceFeedback) {
   return {
     startListening,
     altHeld,
+    secureInput,
   }
 }

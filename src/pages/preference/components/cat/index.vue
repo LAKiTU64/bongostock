@@ -15,6 +15,7 @@ import KurocatSkinPreview from '@/components/KurocatSkinPreview.vue'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { DEFAULT_CAT_ID, DEFAULT_KEYBOARD_ID } from '@/kurocat/catalog'
+import { typingModes } from '@/kurocat/typing'
 import SettingsSelect from '@/pages/preference/components/SettingsSelect.vue'
 import { deleteSkin } from '@/skins/skinService'
 import { useCatStore } from '@/stores/cat'
@@ -39,6 +40,7 @@ const activeTab = ref<AppearanceTab>('skins')
 const tabList = useTemplateRef('tabList')
 const petAppearanceEffects = ['whiteOutline', 'horizontalFlip'] satisfies (keyof PetEffects)[]
 const interactionEffects = ['dragAnimation', 'anger', 'keyBadges', 'mouseBadges', 'petting'] satisfies (keyof PetEffects)[]
+const typingOptions = computed(() => typingModes.map(value => ({ value, label: t(`typing.${value}`) })))
 const libraries = computed(() => [
   { kind: 'cat' as const, items: skinStore.cats, selected: skinStore.resolveCat(catStore.catSkinId)?.id },
   { kind: 'keyboard' as const, items: skinStore.keyboards, selected: skinStore.resolveKeyboard(catStore.keyboardSkinId)?.id },
@@ -391,6 +393,16 @@ function confirmDelete(item: SkinEntryOfEitherKind) {
       </template>
       <template v-else-if="tab === 'interaction'">
         <ProList>
+          <ProListItem
+            :description="t(`typingHint.${catStore.typingMode}`)"
+            :title="t('multiKey')"
+          >
+            <SettingsSelect
+              v-model="catStore.typingMode"
+              :label="t('multiKey')"
+              :options="typingOptions"
+            />
+          </ProListItem>
           <ProListItem
             v-for="effect in interactionEffects"
             :key="effect"

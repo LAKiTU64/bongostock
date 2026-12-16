@@ -38,7 +38,7 @@ let lastPointer: { x: number, y: number } | undefined
 const zoneCursors: Partial<Record<KurocatZone, string>> = { head: 'grab', body: 'grab', keyboard: 'grab', mouse: 'pointer' }
 const { fullscreenHidden, musicHeadphones, chime } = usePetEnvironment()
 const hoverHidden = ref(false)
-const { startListening, altHeld } = useDevice({
+const { startListening, altHeld, secureInput } = useDevice({
   trackPointer: () => catStore.window.visible && !fullscreenHidden.value,
   hoverHidden: (value) => {
     hoverHidden.value = value
@@ -55,6 +55,7 @@ const { startListening, altHeld } = useDevice({
     if (kind === 'MousePress' && key === 'Left' && (pointerZone.value === 'head' || pointerZone.value === 'body')) return
     kurocatScene.value?.press(kind, key)
   },
+  release: (kind, key) => kurocatScene.value?.release(kind, key),
   releaseDrag: endPointer,
 })
 const { getBaseMenu, getExitMenu } = useAppMenu()
@@ -313,7 +314,9 @@ async function handleContextmenu(event: MouseEvent) {
         :keyboard-marquee="catStore.keyboardMarquee"
         :music-headphones="musicHeadphones"
         :pixel-ratio="displayScaleFactor"
+        :secure-input="secureInput"
         :skin="selectedCat.skin"
+        :typing-mode="catStore.typingMode"
         :unread="hasSignal"
         :visible="catStore.window.visible && !fullscreenHidden"
         @toggle-panel="togglePanel"

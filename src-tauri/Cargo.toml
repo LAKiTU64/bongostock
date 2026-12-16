@@ -53,7 +53,7 @@ keyring = { version = "3", features = ["apple-native"] }
 # token 只存本机系统凭据库，按平台各接各的后端：macOS 钥匙串 / Windows 凭据管理器 / Linux Secret Service。
 [target."cfg(target_os = \"windows\")".dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows = { workspace = true, features = ["Win32_Graphics_Gdi", "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell"] }
+windows = { workspace = true, features = ["Win32_Graphics_Gdi", "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Shell"] }
 
 [target."cfg(target_os = \"linux\")".dependencies]
 keyring = { version = "3", features = ["sync-secret-service"] }

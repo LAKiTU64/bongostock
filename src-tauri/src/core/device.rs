@@ -8,6 +8,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Runtime, command};
 use tauri_plugin_custom_window::MAIN_WINDOW_LABEL;
 
+mod privacy;
+
 #[derive(Debug, Clone, Serialize)]
 pub enum DeviceEventKind {
     MousePress,
@@ -15,6 +17,7 @@ pub enum DeviceEventKind {
     MouseMove,
     KeyboardPress,
     KeyboardRelease,
+    SecureInput,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -89,6 +92,7 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
+        privacy::sync_state(&app_handle);
         tauri_plugin_log::log::info!("[device] Native input listener already running");
         return Ok(());
     }
@@ -122,6 +126,7 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
         }
     });
 
+    let keyboard = privacy::start(app_handle.clone());
     let callback = move |event: Event| {
         if !HAS_RECEIVED_EVENT.swap(true, Ordering::SeqCst) {
             tauri_plugin_log::log::info!("[device] Received first native input event");
@@ -150,14 +155,8 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
                     value: json!({ "x": x, "y": y }),
                 }
             }
-            EventType::KeyPress(key) => DeviceEvent {
-                kind: DeviceEventKind::KeyboardPress,
-                value: json!(format!("{:?}", key)),
-            },
-            EventType::KeyRelease(key) => DeviceEvent {
-                kind: DeviceEventKind::KeyboardRelease,
-                value: json!(format!("{:?}", key)),
-            },
+            EventType::KeyPress(key) => return keyboard(key, true),
+            EventType::KeyRelease(key) => return keyboard(key, false),
             _ => return,
         };
 
@@ -165,12 +164,41 @@ pub async fn start_device_listening<R: Runtime>(app_handle: AppHandle<R>) -> Res
     };
 
     let result = listen(callback).map_err(|err| format!("Failed to listen device: {:?}", err));
-
-    IS_LISTENING.store(false, Ordering::SeqCst);
+    finish_listen_call(&IS_LISTENING, &result);
 
     if let Err(error) = &result {
         tauri_plugin_log::log::error!("[device] Native input listener stopped: {error}");
+    } else if cfg!(target_os = "macos") {
+        tauri_plugin_log::log::info!("[device] Input callback registered on the main run loop");
     }
 
     result
+}
+
+fn finish_listen_call(listening: &AtomicBool, result: &Result<(), String>) {
+    // rdev installs the event tap on CFRunLoopGetMain(), but CFRunLoopRun()
+    // runs on the calling Tauri worker. It can return immediately with Ok
+    // while the main loop still owns the callback and its keyboard sender.
+    if result.is_err() || !cfg!(target_os = "macos") {
+        listening.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn successful_registration_keeps_the_macos_keyboard_worker_and_single_listener_guard() {
+        let listening = AtomicBool::new(true);
+        finish_listen_call(&listening, &Ok(()));
+        assert_eq!(listening.load(Ordering::Acquire), cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn failed_registration_allows_retry() {
+        let listening = AtomicBool::new(true);
+        finish_listen_call(&listening, &Err("registration failed".into()));
+        assert!(!listening.load(Ordering::Acquire));
+    }
 }

@@ -942,7 +942,7 @@
     ctx.fill();
 
     // Eyes
-    const happy = (state.happyIntensity || 0) > 0.35;
+    const happy = state.passwordFieldFocused || (state.happyIntensity || 0) > 0.35;
     const squint = (state.pettingIntensity || 0) > 0.35;
     if (happy || squint) {
       for (const x of [-11.8, 11.8]) {
@@ -1831,7 +1831,7 @@
       ? eyeColorCss
       : (skin.palette.outline && outlineLuma < 0.42 ? rgbaToCss(skin.palette.outline, 0.90) : 'rgba(60, 50, 44, 0.88)');
 
-    if (state.petHead > 0.45) {
+    if (state.passwordFieldFocused || state.petHead > 0.45) {
       ctx.strokeStyle = closedLidCss;
       ctx.lineWidth = 2.6;
       ctx.lineCap = 'round';

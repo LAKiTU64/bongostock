@@ -6,12 +6,16 @@ export interface KurocatSkin {
   colorpoint: boolean
   name: string
   renderStyle?: string
+  typingStyle?: string
   decorations?: { png?: string }[]
   partTextures?: Record<string, string>
 }
 
 export interface KurocatKeycap {
   id: string
+  row: number
+  xUnits: number
+  widthUnits: number
 }
 
 interface Point {
@@ -34,9 +38,11 @@ export interface KurocatState {
   eyeGazeX: number
   eyeGazeY: number
   angerIntensity: number
+  dizzyIntensity: number
   pupilScale: number
   tailPhase: number
   blinkProgress: number
+  passwordFieldFocused?: boolean
   sleepiness: number
   earFold: number
   headOffsetY: number
@@ -57,6 +63,19 @@ export interface KurocatState {
   rightPaw: Point
   leftPawActive: boolean
   rightPawActive: boolean
+  hindFoot: Point
+  hindFootActive: number
+  tailTypingTarget: number
+  tailTyping: number
+  tailTypingVel: number
+  tailTip: Point
+  tailTipGoal: Point
+  floatingBadges: unknown[]
+  _recentKeyTimes?: number[]
+  kbSparkTimer: number
+  douniSlapTimer: number
+  alfieLeftTimer: number
+  alfieRightTimer: number
   keyGlow: Record<string, number>
 }
 
@@ -76,6 +95,8 @@ interface KurocatRenderer {
   drawFloatingBadges: (ctx: CanvasRenderingContext2D, state: KurocatState) => void
   LEFT_PAW_REST: Point
   RIGHT_PAW_REST: Point
+  HIND_FOOT_REST: Point
+  screenQuadPoint: (u: number, v: number, angled: boolean) => Point
   MOUSE_BASE: Point
   createDefaultState: () => KurocatState
   mapKeyboardEventToCap: (event: Pick<KeyboardEvent, 'code'>) => KurocatKeycap

@@ -46,7 +46,11 @@ export function builtinSkins(runtime: KurocatRuntime) {
     ['kurocat:siamese', siamese],
     ['kurocat:shorthair', shorthair],
     ['kurocat:orangeWhite', orangeWhite],
-  ].map(([id, raw]) => parseSkin(runtime, id, 'cat', raw, true))
+  ].map(([id, raw]) => ({
+    ...parseSkin(runtime, id, 'cat', raw, true),
+    // The four stock files use the project name rather than the Workshop author.
+    author: 'chanke17',
+  }))
   const keyboardThemes = [
     [DEFAULT_KEYBOARD_ID, 'classicMilk', '经典奶白暖黄'],
     ['kurokb:graphite', 'midnightHacker', '暗夜极客黑'],
