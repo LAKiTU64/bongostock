@@ -37,10 +37,13 @@ test('chart markers use exchange time rather than device time; rapid and price h
     percent: 1,
     targets: [19.8, 19.51],
     rapid: { minutes: 5, percent: -2.5 },
-    volumeRatio: 3,
+    volumeComparison: { minutes: 5 as const, lots: 1500, typicalLots: 500, sessions: 4 },
   }
-  assert.equal(alertLabel(alert, true), '跌破 19.80 / 19.51 · 5分钟 -2.50% · 量增 3×')
-  assert.equal(alertLabel(alert, false), 'Below 19.80 / 19.51 · 5m -2.50% · Vol 3×')
+  assert.equal(alertLabel(alert, true), '跌破 19.80 / 19.51 · 5分钟 -2.50%')
+  assert.equal(alertLabel(alert, false), 'Below 19.80 / 19.51 · 5m -2.50%')
+  const legacy = { ...alert, volumeComparison: undefined, volumeRatio: 3 }
+  assert.equal(alertLabel(legacy, true), '跌破 19.80 / 19.51 · 5分钟 -2.50%')
+  assert.equal(alertLabel(legacy, false), 'Below 19.80 / 19.51 · 5m -2.50%')
   assert.deepEqual(alertReasons(alert, true), ['跌破 19.80 / 19.51', '5分钟 -2.50%'])
 })
 

@@ -19,7 +19,6 @@ export interface Alert {
   reversal?: { from: number, percent: number }
   daily?: number
   targets?: number[]
-  volumeRatio?: number
 }
 export interface MonitorSettings {
   rapid: boolean
@@ -104,9 +103,7 @@ export function alertReasons(e: Alert, zh: boolean) {
 }
 
 export function alertLabel(e: Alert, zh: boolean) {
-  const items = alertReasons(e, zh)
-  if (e.volumeRatio) items.push(`${(zh ? '量增 ' : 'Vol ') + e.volumeRatio}×`)
-  return items.join(' · ')
+  return alertReasons(e, zh).join(' · ')
 }
 
 export function shouldSignal(prev: MonitorHead | undefined, current: MonitorHead, now: number) {

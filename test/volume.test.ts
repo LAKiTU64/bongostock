@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import type { IntradayPoint, StockKline } from '../src/market/marketService'
 
-import { barAt, dailyBars, readTurnover, sessionMinuteOffset, tradingPoints, trendBars } from '../src/market/volume'
+import { barAt, dailyBars, detailVolume, intradayVolume, readTurnover, sessionMinuteOffset, tradingPoints, trendBars, VolumeBaselines, volumeSummary } from '../src/market/volume'
 
 function point(time: string, volume: number | null, date = '2026-12-15', close = 8): IntradayPoint {
   return {
@@ -33,6 +33,139 @@ function bars(points: IntradayPoint[], fiveDay = false) {
   const xs = points.map(p => 4 + (dates.indexOf(p.date) * 240 + sessionMinuteOffset(p.time)) / dates.length)
   return trendBars(points, fiveDay, 7.99, xs, 1 / dates.length)
 }
+
+function sessions() {
+  const past = ['09', '10', '11', '14'].flatMap((day, i) => tradingDay(`2026-12-${day}`)
+    .map(p => ({ ...p, volume: [80, 90, 110, 5000][i]! })))
+  const points = tradingDay('2026-12-15').map(p => ({ ...p, volume: 100, amount: 80000 }))
+  const base = { code: 'SH600703', name: '测试', source: 'tencent' as const, preClose: 8 }
+  return { current: { ...base, points }, history: { ...base, points: [...past, ...points] } }
+}
+
+test('cumulative volume and CNY include the opening print, not unfinished minutes or earlier days', () => {
+  const { current, history } = sessions()
+  current.points[30]!.volume = 850
+  current.points[30]!.amount = 680000
+  current.points[31]!.volume = 50000
+  const now = Date.parse('2026-12-15T10:00:25+08:00')
+  const view = intradayVolume(history, history, now)!
+  assert.equal(view.lots, 3850)
+  assert.equal(view.amount, 3080000)
+  assert.equal(view.ratio, 3850 / 3100)
+  assert.equal(view.reference.size, 31)
+  assert.equal(view.reference.get(30), 100)
+  assert.deepEqual(volumeSummary(view, true), [
+    { label: '成交量', value: '3850手' },
+    { label: '成交额', value: '308.00万' },
+    { label: '同期', value: '1.24×' },
+  ])
+})
+
+test('a shifted trade washes out once both days include it; the baseline is the median of daily totals', () => {
+  const { current, history } = sessions()
+  for (const p of history.points) p.volume = 100
+  for (const [i, slot] of [30, 30, 45, 60, 60].entries()) history.points[i * 241 + slot]!.volume += 10000
+  const view = intradayVolume(current, history, Date.parse('2026-12-15T10:30:15+08:00'))!
+  assert.equal(view.lots, 16100)
+  assert.equal(view.ratio, 1)
+})
+
+test('lunch does not add a minute or reset cumulative totals; partial and thin series are not shrinkage', () => {
+  const { current, history } = sessions()
+  const at = (time: string) => intradayVolume(current, history, Date.parse(`2026-12-15T${time}:00+08:00`))
+  assert.equal(at('09:30')?.lots, 100)
+  assert.equal(at('09:30')?.ratio, undefined)
+  assert.equal(at('11:30')?.lots, 12100)
+  assert.equal(at('13:00')?.lots, 12100)
+  assert.equal(at('13:01')?.lots, 12200)
+  assert.equal(at('13:01')?.ratio, 1)
+  assert.equal(at('15:00')?.lots, 24100)
+  assert.equal(intradayVolume(current, { ...history, points: history.points.slice(241) }, Infinity)?.ratio, 100 / 110)
+  assert.equal(intradayVolume(current, { ...history, points: history.points.slice(482) }, Infinity)?.ratio, undefined)
+  for (const p of history.points) {
+    if (p.date < '2026-12-15') p.volume = 2
+  }
+  assert.equal(at('15:00')?.ratio, undefined)
+})
+
+test('amount, volume and comparison fail independently; missing values never become zeros', () => {
+  const { current, history } = sessions()
+  const view = intradayVolume(current, undefined, Infinity)!
+  assert.deepEqual(volumeSummary(view, true).map(v => v.value), ['2.41万手', '1928.00万', '—'])
+  const noAmount = { ...current, points: current.points.map(p => p.time === '09:45' ? { ...p, amount: null } : p) }
+  assert.deepEqual(volumeSummary(intradayVolume(noAmount, history, Infinity), true).map(v => v.value), ['2.41万手', '—', '1.00×'])
+  const noVolume = { ...current, points: current.points.map(p => p.time === '09:45' ? { ...p, volume: null } : p) }
+  assert.deepEqual(volumeSummary(intradayVolume(noVolume, history, Infinity), true).map(v => v.value), ['—', '1928.00万', '—'])
+  const zero = { ...current, points: current.points.map(p => ({ ...p, volume: 0, amount: 0 })) }
+  assert.deepEqual(volumeSummary(intradayVolume(zero, history, Infinity), true).map(v => v.value), ['0手', '0', '0.00×'])
+  const large = { ...view, lots: 392842230, amount: 632448778158.1, ratio: 0.82985 }
+  assert.deepEqual(volumeSummary(large, true).map(v => v.value), ['3.93亿手', '6324.49亿', '0.83×'])
+  assert.deepEqual(volumeSummary(large, false).map(v => v.value), ['392.84M lots', '¥632.45B', '0.83×'])
+  assert.equal(volumeSummary({ ...large, amount: 1.2e12 }, true)[1]?.value, '1.20万亿')
+  assert.deepEqual(volumeSummary(undefined, true), [])
+})
+
+test('corrections preserve provider totals only at their own timestamp and do not affect bar heights', () => {
+  const { current, history } = sessions()
+  const points = [
+    point('09:30', 100),
+    { ...point('09:31', 0), amount: null, sessionTotals: { volume: 100, amount: 79998.25 } },
+  ]
+  const data = { ...current, points }
+  const partial = intradayVolume(data, history, Date.parse('2026-12-15T09:30:45+08:00'))
+  assert.equal(partial?.amount, 80000)
+  const end = intradayVolume(data, history, Infinity)!
+  assert.equal(end.amount, 79998.25)
+  assert.equal(end.lots, 100)
+  assert.equal(end.ratio, 0.5)
+  assert.equal(bars(points).at(-1)?.volume, 0)
+  const legacy = tradingPoints([point('09:30', 100), { ...point('09:31', 100), amount: 79998.25 }], 'tencent')
+  assert.equal(legacy.at(-1)?.amount, null)
+  assert.equal(intradayVolume({ ...current, points: legacy }, history, Infinity)?.amount, 79998.25)
+})
+
+test('reopening a symbol reuses prior sessions, never yesterday’s ratio or a different feed', () => {
+  const cache = new VolumeBaselines()
+  const { current, history } = sessions()
+  cache.remember(history)
+  assert.equal(detailVolume(current, undefined, cache, Infinity)?.ratio, 1)
+  const fresh = { ...current, points: current.points.map(p => ({ ...p, volume: 40 })) }
+  const partial = { ...history, points: history.points.slice(482) }
+  cache.remember(partial)
+  assert.equal(detailVolume(fresh, partial, cache, Infinity)?.ratio, 0.4)
+  assert.equal(detailVolume({ ...fresh, source: 'eastmoney' }, undefined, cache, Infinity)?.ratio, undefined)
+  assert.equal(detailVolume({ ...fresh, code: 'SZ000001' }, undefined, cache, Infinity)?.ratio, undefined)
+  assert.equal(detailVolume({ ...fresh, points: tradingDay('2026-12-16') }, undefined, cache, Infinity)?.ratio, undefined)
+  cache.clear()
+  assert.equal(detailVolume(fresh, undefined, cache, Infinity)?.ratio, undefined)
+})
+
+test('failover compares one aligned five-day series without mixing feed units, dates or symbols', () => {
+  const { current, history } = sessions()
+  const cache = new VolumeBaselines()
+  const other = { ...current, source: 'eastmoney' as const, points: current.points.map(p => ({ ...p, volume: 9999 })) }
+  const now = Date.parse('2026-12-15T10:00:32+08:00')
+  const through = (time: string) => ({ ...history, points: history.points.filter(p => p.date < '2026-12-15' || p.time <= time) })
+  const result = detailVolume(other, through('10:00'), cache, now)!
+  assert.equal(result.reference.size, 0)
+  assert.equal(result.ratio, 1)
+  assert.equal(result.lots, 9999 * 31)
+  assert.equal(detailVolume(other, through('09:59'), cache, now)?.ratio, undefined)
+  assert.equal(detailVolume(other, { ...history, code: 'SZ000001' }, cache, now)?.ratio, undefined)
+  assert.equal(detailVolume(other, { ...history, points: history.points.slice(0, 964) }, cache, now)?.ratio, undefined)
+  const gap = { ...current, points: current.points.filter(p => p.time !== '09:59') }
+  assert.equal(detailVolume(gap, through('10:00'), cache, now)?.lots, 3100)
+  assert.equal(detailVolume(gap, through('09:59'), cache, now)?.ratio, undefined)
+})
+
+test('historical volumes remain available on bar hover without compressing the actual bars', () => {
+  const points = [point('11:28', 100), point('11:29', null), point('11:30', 200), point('13:01', 20), point('13:02', 10)]
+  const ref = new Map([118, 119, 120, 121, 122].map(i => [i, 2000]))
+  const rows = trendBars(points, false, 8, [1, 2, 3, 4, 5], 1, ref)
+  assert.equal(rows[0]?.typicalLots, 2000)
+  assert.deepEqual(rows.map(bar => bar.height), bars(points).map(bar => bar.height))
+  assert.equal(rows[1]?.height, 97)
+})
 
 test('new gateway minutes and Eastmoney are not differenced; only legacy Tencent is cumulative', () => {
   const samples = [point('09:30', 2160), point('09:31', 13902), point('09:32', 19567)]

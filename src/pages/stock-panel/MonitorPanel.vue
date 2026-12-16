@@ -52,6 +52,7 @@ const expanded = ref('')
 const feed = ref<HTMLElement>()
 const batchSize = 30
 const limit = ref(batchSize)
+
 watch([filter, day], () => {
   expanded.value = ''
   if (feed.value) feed.value.scrollTop = 0
@@ -159,10 +160,6 @@ async function toggle(code: string) {
             class="reason"
             :class="[latest.direction > 0 ? 'rise' : 'fall', { target: latest.targets?.length }]"
           >{{ reason }}</span>
-          <span
-            v-if="latest.volumeRatio"
-            class="volume"
-          >{{ zh ? '量增' : 'Vol' }} {{ latest.volumeRatio }}×</span>
         </button>
         <div
           v-else
@@ -189,7 +186,6 @@ async function toggle(code: string) {
                 :class="[e.direction > 0 ? 'rise' : 'fall', { target: !index && e.targets?.length }]"
               >{{ text }}</span>
             </span>
-            <span class="volume">{{ e.volumeRatio ? `${(zh ? '量增 ' : 'Vol ') + e.volumeRatio}×` : '' }}</span>
             <span class="trigger-price">{{ priceText(e.price) }}</span>
           </button>
           <button
@@ -379,11 +375,7 @@ article:not(.expanded):hover,
 .summary time {
   min-width: 26px;
 }
-.summary .reason:has(+ .volume) {
-  min-width: 75px;
-}
 time,
-.volume,
 .trigger-price {
   color: var(--panel-muted);
   font-size: 9px;
@@ -405,15 +397,12 @@ time,
   font-weight: 550;
   line-height: 15px;
 }
-.summary .volume {
-  font-size: 9.5px;
-}
 .timeline {
   padding-bottom: 4px;
 }
 .feed .record {
   display: grid;
-  grid-template-columns: 41px 6px minmax(0, 1fr) 52px 43px;
+  grid-template-columns: 41px 6px minmax(0, 1fr) 43px;
   gap: 5px;
   align-items: center;
   width: 100%;
@@ -449,10 +438,6 @@ time,
 .reasons {
   display: grid;
   gap: 2px;
-  overflow-wrap: anywhere;
-}
-.record .volume {
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 .trigger-price {

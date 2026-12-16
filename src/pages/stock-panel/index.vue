@@ -20,7 +20,7 @@ import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
 import { fetchDailyKlines, fetchQuotes, fetchTrendSeries } from '@/market/marketService'
 import { exchangeStamp, priceText } from '@/market/monitor'
 import { priceDigits, trendAxis, trendQuote } from '@/market/trendAxis'
-import { barAt, dailyBars, SESSION_MINUTES, sessionMinuteOffset, trendBars } from '@/market/volume'
+import { barAt, dailyBars, detailVolume, SESSION_MINUTES, sessionMinuteOffset, trendBars, VolumeBaselines, volumeSummary } from '@/market/volume'
 import { hidePanelWithRetention, hideWindow, showWindow } from '@/plugins/window'
 import { installPanelRecovery, logWindowError, recoveringPanel } from '@/plugins/windowRecovery'
 import { useMarketStore } from '@/stores/market'
@@ -60,6 +60,8 @@ const detailMode = ref<DetailMode>('intraday')
 const detailLoading = ref(false)
 const intradaySeries = ref<TrendSeries>()
 const trendSeries = ref<TrendSeries>()
+const volumeBaselines = new VolumeBaselines()
+let nextHistoryRetry = 0
 const dailyKlines = ref<StockKline[]>([])
 const chartHover = ref<ChartHoverState>()
 const volumeChart = ref<SVGSVGElement>()
@@ -221,6 +223,10 @@ const detailPoints = computed(() => {
   return lastDate ? points.filter(point => point.date === lastDate) : []
 })
 
+const volumeHistory = computed(() => detailMode.value === 'intraday'
+  ? detailVolume(detailSeries.value, trendSeries.value, volumeBaselines)
+  : undefined)
+const volumeStats = computed(() => volumeSummary(volumeHistory.value, monitor.zh))
 const detailChart = computed(() => buildTrendChart(detailPoints.value, detailMode.value))
 const klineChart = computed(() => buildKlineChart(dailyKlines.value))
 const activeChart = computed(() => detailMode.value === 'day-k' ? klineChart.value : detailChart.value)
@@ -235,6 +241,7 @@ const volumeHover = computed(() => {
     x: bar.priceX / CHART_WIDTH * 100,
     y: chart.toY(bar.close) / CHART_HEIGHT * 100,
     label: t(key, { lots: bar.volume.toLocaleString('en-US') }),
+    typical: bar.typicalLots?.toLocaleString('en-US'),
     stamp: bar.time ? `${formatChartDate(bar.date)} ${bar.time}` : bar.date,
   }
 })
@@ -373,6 +380,7 @@ useTauriListen<StockPanelSettings>(LISTEN_KEY.STOCK_PANEL_SETTINGS_CHANGED, ({ p
 })
 
 useTauriListen<MarketSettingsSnapshot>(LISTEN_KEY.MARKET_SETTINGS_CHANGED, ({ payload }) => {
+  volumeBaselines.clear()
   marketStore.replaceFromEvent(payload)
   closeDetail()
   quotes.value = []
@@ -628,11 +636,14 @@ async function refreshQuotes(silent = false) {
   }
 }
 
-/**
- * Refresh only the series the open tab is showing, without clearing it first:
- * a timer-driven reload must not make the chart blink. Trend results are
- * cached for 30s, so a silent refresh has to bypass the cache.
- */
+function applyHistory(series: TrendSeries) {
+  volumeBaselines.remember(series)
+  trendSeries.value = series
+  trendError.value = ''
+}
+
+// A silent price refresh must not clear a usable chart. Only retry missing
+// history after the gateway's 30-second cache, not on every quote tick.
 async function refreshDetailInPlace(quote: StockQuote) {
   const requestId = detailRequestId
   const mode = detailMode.value
@@ -659,9 +670,13 @@ async function refreshDetailInPlace(quote: StockQuote) {
     if (days === 1) {
       intradaySeries.value = series
       intradayError.value = ''
+      if (volumeHistory.value?.ratio === undefined && Date.now() >= nextHistoryRetry) {
+        nextHistoryRetry = Date.now() + 30_000
+        const history = await fetchTrendSeries(quote.code, 5, undefined, true)
+        if (!isStale()) applyHistory(history)
+      }
     } else {
-      trendSeries.value = series
-      trendError.value = ''
+      applyHistory(series)
     }
   } catch {
     // 静默刷新失败时保留上一次的曲线，不打断正在看盘的用户。
@@ -941,7 +956,8 @@ async function loadDetail(quote: StockQuote, force = false) {
   if (intradayResult.status === 'fulfilled') intradaySeries.value = intradayResult.value
   else if (!isAbortError(intradayResult.reason)) intradayError.value = formatDetailError(intradayResult.reason)
 
-  if (trendResult.status === 'fulfilled') trendSeries.value = trendResult.value
+  nextHistoryRetry = Date.now() + (trendResult.status === 'fulfilled' ? 30_000 : 0)
+  if (trendResult.status === 'fulfilled') applyHistory(trendResult.value)
   else if (!isAbortError(trendResult.reason)) trendError.value = formatDetailError(trendResult.reason)
 
   if (klineResult.status === 'fulfilled') dailyKlines.value = klineResult.value
@@ -1169,6 +1185,7 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
       ] as const
     : []
 
+  const bars = trendBars(points, mode === 'five-day', detailQuote.value.yesterday || 0, pointXs, innerWidth / totalMinutes, volumeHistory.value?.reference)
   return {
     markers,
     closePath: buildPath(point => point.close),
@@ -1179,7 +1196,7 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
     pointXs,
     dividers,
     toY,
-    bars: trendBars(points, mode === 'five-day', detailQuote.value.yesterday || 0, pointXs, innerWidth / totalMinutes),
+    bars,
     timeLabels,
   }
 }
@@ -1580,6 +1597,7 @@ function buildKlineChart(klines: StockKline[]) {
       <div
         v-else-if="activeChart"
         class="chart-box"
+        :class="{ 'has-volume-stats': volumeStats.length }"
         @pointerleave="clearChartHover"
         @pointermove="handleChartPointerMove"
       >
@@ -1647,6 +1665,19 @@ function buildKlineChart(klines: StockKline[]) {
             />
           </g>
         </svg>
+        <div
+          v-if="volumeStats.length"
+          class="volume-stats"
+          @pointerenter="clearChartHover"
+          @pointermove.stop
+        >
+          <span
+            v-for="stat in volumeStats"
+            :key="stat.label"
+          >
+            {{ stat.label }} <b>{{ stat.value }}</b>
+          </span>
+        </div>
         <svg
           ref="volumeChart"
           :aria-label="t('panelText.panel.volumeChart')"
@@ -1759,6 +1790,7 @@ function buildKlineChart(klines: StockKline[]) {
           :style="{ left: `${volumeHover.x}%` }"
         >
           <strong>{{ volumeHover.label }}</strong>
+          <span v-if="volumeHover.typical">{{ monitor.zh ? '同期中位数' : 'Median' }} {{ volumeHover.typical }} {{ monitor.zh ? '手' : 'lots' }}</span>
           <span>{{ volumeHover.stamp }} · {{ formatChartPrice(volumeHover.bar.close) }}</span>
         </div>
         <div
@@ -2301,9 +2333,10 @@ function buildKlineChart(klines: StockKline[]) {
 
 .chart-box {
   --volume-height: clamp(26px, 20%, 56px);
+  --volume-header: 0px;
   --volume-bottom: 13px;
   --price-top: 10px;
-  --price-height: calc(100% - var(--price-top) - 20px - var(--volume-height));
+  --price-height: calc(100% - var(--price-top) - 20px - var(--volume-height) - var(--volume-header));
 
   position: relative;
   min-height: 0;
@@ -2311,12 +2344,17 @@ function buildKlineChart(klines: StockKline[]) {
   margin-inline: 1px;
 }
 
+.chart-box.has-volume-stats {
+  --volume-header: 13px;
+  --volume-height: clamp(22px, 17%, 54px);
+}
+
 .chart-box::before {
   content: '';
   position: absolute;
   inset-inline: 2px;
   bottom: calc(var(--volume-bottom) - 2px);
-  height: calc(var(--volume-height) + 2px);
+  height: calc(var(--volume-height) + var(--volume-header) + 2px);
   border-radius: 3px;
   background: rgb(var(--panel-tint-rgb) / 5.4%);
   pointer-events: none;
@@ -2358,6 +2396,29 @@ function buildKlineChart(klines: StockKline[]) {
 .volume-chart {
   bottom: var(--volume-bottom);
   height: var(--volume-height);
+}
+.volume-stats {
+  position: absolute;
+  inset-inline: 5px;
+  bottom: calc(var(--volume-bottom) + var(--volume-height));
+  height: var(--volume-header);
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  color: var(--panel-muted);
+  font-size: 8.5px;
+  line-height: 1.2;
+}
+.volume-stats span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.volume-stats b {
+  font-weight: 550;
+  color: var(--panel-ink);
 }
 .volume-chart .up {
   fill: var(--panel-rise);
@@ -2470,7 +2531,7 @@ function buildKlineChart(klines: StockKline[]) {
 
 .chart-labels {
   position: absolute;
-  inset: 3px 3px calc(18px + var(--volume-height));
+  inset: 3px 3px calc(18px + var(--volume-height) + var(--volume-header));
   display: flex;
   flex-direction: column;
   justify-content: space-between;

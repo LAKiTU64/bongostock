@@ -38,6 +38,7 @@ export interface IntradayPoint {
   low: number
   volume: number | null
   amount: number | null
+  sessionTotals?: { volume: number | null, amount: number | null }
   average: number
 }
 
@@ -217,6 +218,10 @@ function normalizeExternalPoint(row: Partial<IntradayPoint>): IntradayPoint {
     low: toFiniteNumber(row.low) || close,
     volume: readTurnover(row.volume),
     amount: readTurnover(row.amount),
+    sessionTotals: row.sessionTotals && {
+      volume: readTurnover(row.sessionTotals.volume),
+      amount: readTurnover(row.sessionTotals.amount),
+    },
     average: toFiniteNumber(row.average) || close,
   }
 }
