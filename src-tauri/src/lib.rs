@@ -32,7 +32,7 @@ use utils::workshop::workshop_asset;
 
 #[tauri::command]
 fn preview_credentials() -> bool {
-    cfg!(any(debug_assertions, feature = "preview"))
+    utils::secret::IS_PREVIEW
 }
 
 #[tauri::command]

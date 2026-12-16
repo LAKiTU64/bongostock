@@ -110,3 +110,37 @@ test('native build selects a separate preview profile; preview read, save and cl
   assert.equal(useMarketStore().bearerToken, 'release-only')
   assert.notEqual(useMarketStore().external.baseUrl, store.external.baseUrl)
 })
+
+test('an unavailable release keychain never falls back to the preview token or clears credentials', async (t) => {
+  Object.assign(globalThis, { window: { crypto: globalThis.crypto } })
+  t.after(() => {
+    clearMocks()
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  mockWindows('main')
+  let preview = true
+  const calls: string[] = []
+  mockIPC((cmd) => {
+    calls.push(cmd)
+    if (cmd === 'preview_credentials') return preview
+    if (cmd.startsWith('plugin:path')) return '/test/market.json'
+    if (cmd.startsWith('plugin:fs')) return new TextEncoder().encode('{}')
+    if (cmd === 'load_gateway_token') {
+      if (preview) return 'preview-only'
+      throw new Error('Keychain denied')
+    }
+  })
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  await syncGatewayToken(pinia)
+  const local = useMarketStore()
+  assert.equal(local.bearerToken, 'preview-only')
+  preview = false
+  await syncGatewayToken(pinia)
+  assert.equal(useMarketStore().$id, 'market')
+  assert.equal(useMarketStore().bearerToken, '')
+  assert.equal(tokenStored.value, false)
+  assert.equal(local.bearerToken, 'preview-only')
+  assert.equal(calls.filter(cmd => cmd === 'load_gateway_token').length, 2)
+  assert.ok(!calls.some(cmd => /save_gateway_token|clear_gateway_token|write_text_file/.test(cmd)))
+})

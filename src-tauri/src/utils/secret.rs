@@ -1,6 +1,8 @@
 use keyring::Entry;
 use tauri::command;
 
+pub const IS_PREVIEW: bool = false;
+
 /// 服务名固定为 bundle identifier，账户名固定为 gateway-token。
 /// Windows 会把两者拼成 `com.bongostock.desktop/gateway-token` 的凭据条目，
 /// 因此两个值都必须保持纯 ASCII、不含空格，避免跨平台条目名不一致。

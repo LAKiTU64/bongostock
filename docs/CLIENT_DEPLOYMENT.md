@@ -28,7 +28,7 @@ macOS 全局输入使用「辅助功能」和「输入监控」权限。授权�
 CARGO_TARGET_DIR="$PWD/target" pnpm mac:build-debug
 ```
 
-需要按优化后的性能测试时，运行 `pnpm build:preview`。macOS 输出 `target/release/bundle/macos/BongoStock.app`，不生成 DMG；Windows 输出本地可执行文件。
+需要按优化后的性能测试时，运行 `pnpm build:preview`。预览前端输出到 `target/preview/frontend`，应用输出到 Cargo 构建目录下的 `preview/release/`。macOS 默认生成 `target/preview/release/bundle/macos/BongoStock.app`，不生成 DMG；Windows 输出本地可执行文件。
 
 ### 预览与正式版
 
@@ -60,7 +60,7 @@ cargo test --locked --workspace
 | 视频 | 核对扫码状态、稍后再看的增删、分 P 续播、耳机断开保护和退出登录后的列表清理。 |
 | 关于 | 切换中英文，核对版本号、MIT 文本、两个 KuroCat 项目的链接、BongoCat 链接和第三方声明。 |
 
-发布构建还要验证系统凭据库读写，不要用预览构建的结果代替。
+正式打包时，Tauri 调用 `pnpm build` 生成前端和图标，不执行 `build:preview`。只分发本次正式构建生成的安装包，不要用版本号判断构建类型。用正式包验证系统凭据库读写、重启后恢复连接，以及预览配置未被改写。
 
 ## 构建安装包
 

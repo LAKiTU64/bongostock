@@ -6,6 +6,8 @@ use std::{
 };
 use tauri::{AppHandle, Manager, command};
 
+pub const IS_PREVIEW: bool = true;
+
 fn path(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
