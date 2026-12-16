@@ -2779,18 +2779,15 @@ function buildKlineChart(klines: StockKline[]) {
   }
 }
 
-:deep(.panel-scroll::-webkit-scrollbar),
-:deep(.monitor .filter-options::-webkit-scrollbar) {
+:deep(.panel-scroll::-webkit-scrollbar) {
   width: 4px;
 }
 
-:deep(.panel-scroll::-webkit-scrollbar-track),
-:deep(.monitor .filter-options::-webkit-scrollbar-track) {
+:deep(.panel-scroll::-webkit-scrollbar-track) {
   background: transparent;
 }
 
-:deep(.panel-scroll::-webkit-scrollbar-thumb),
-:deep(.monitor .filter-options::-webkit-scrollbar-thumb) {
+:deep(.panel-scroll::-webkit-scrollbar-thumb) {
   border-radius: 999px;
   background: rgb(var(--panel-tint-rgb) / 18%);
 }

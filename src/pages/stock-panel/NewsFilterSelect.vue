@@ -124,7 +124,7 @@ watch(() => props.options, () => close())
       :id="menuId"
       ref="menu"
       :aria-label="label"
-      class="filter-options"
+      class="filter-options panel-scroll"
       :class="{ 'align-end': alignEnd }"
       role="listbox"
       :style="{ maxHeight: `${menuMaxHeight}px` }"
@@ -214,8 +214,6 @@ watch(() => props.options, () => close())
   border-radius: 6px;
   background: var(--panel-surface);
   box-shadow: 0 2px 7px rgb(var(--panel-tint-rgb) / 12%);
-  scrollbar-color: var(--panel-scrollbar) transparent;
-  scrollbar-width: thin;
 }
 .filter-options.align-end {
   right: 0;

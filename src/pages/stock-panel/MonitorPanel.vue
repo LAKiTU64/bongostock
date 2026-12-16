@@ -39,19 +39,32 @@ const day = computed({
 watch(dates, (values) => {
   if (!values.some(([key]) => key === picked.value)) picked.value = ''
 })
-const groups = computed(() => groupAlerts(days.value.get(day.value) ?? [], filter.value)
-  .map(({ latest, records }) => ({
-    latest,
-    records,
-    quote: alertQuote(latest, props.monitor.byCode.get(latest.code)),
-    reason: alertReasons(latest, zh.value)[0],
-  })))
-
 const cursor = ref<number>()
 const expanded = ref('')
 const feed = ref<HTMLElement>()
 const batchSize = 30
 const limit = ref(batchSize)
+const groups = computed(() => groupAlerts(days.value.get(day.value) ?? [], filter.value)
+  .map(({ latest, records }) => {
+    const count = records.length
+    const open = count > 1 && expanded.value === latest.code
+    return {
+      latest,
+      count,
+      open,
+      toggleAttrs: count > 1
+        ? {
+            'type': 'button',
+            'aria-expanded': open,
+            'aria-label': zh.value ? `${latest.name}，${count} 次提醒` : `${latest.name}, ${count} alerts`,
+            'onClick': () => toggle(latest.code),
+          }
+        : undefined,
+      visible: records.slice(0, open ? limit.value : 1),
+      fresh: records.some(r => r.id > (cursor.value ?? r.id)),
+      quote: alertQuote(latest, props.monitor.byCode.get(latest.code)),
+    }
+  }))
 
 watch([filter, day], () => {
   expanded.value = ''
@@ -75,8 +88,14 @@ async function toggle(code: string) {
   limit.value = batchSize
   if (!expanded.value) return
   await nextTick()
-  const row = feed.value?.querySelector<HTMLElement>('.expanded')
-  if (row && feed.value) row.scrollIntoView({ block: row.offsetHeight > feed.value.clientHeight ? 'start' : 'nearest' })
+  // Leave visible rows in place. Only scroll if the previous group collapsed
+  // above this one, or the new history is completely below the viewport.
+  const row = feed.value?.querySelector('.expanded')
+  const older = row?.querySelector('.record + .record')
+  if (!feed.value || !row || !older) return
+  const viewport = feed.value.getBoundingClientRect()
+  if (row.getBoundingClientRect().top < viewport.top) row.scrollIntoView({ block: 'start' })
+  else if (older.getBoundingClientRect().top >= viewport.bottom) older.scrollIntoView({ block: 'nearest' })
 }
 </script>
 
@@ -116,9 +135,9 @@ async function toggle(code: string) {
       class="feed panel-scroll"
     >
       <article
-        v-for="{ latest, records, quote, reason } in groups"
+        v-for="{ latest, count, open, toggleAttrs, visible, fresh, quote } in groups"
         :key="latest.code"
-        :class="{ expanded: expanded === latest.code, fresh: records.some(r => r.id > (cursor ?? r.id)) }"
+        :class="{ expanded: open, fresh }"
       >
         <div class="headline">
           <button
@@ -128,15 +147,16 @@ async function toggle(code: string) {
           >
             {{ latest.name }}
           </button>
-          <button
-            :aria-expanded="expanded === latest.code"
-            :aria-label="zh ? `${latest.name}，${records.length} 次提醒` : `${latest.name}, ${records.length} alerts`"
-            class="toggle"
-            type="button"
-            @click="toggle(latest.code)"
+          <component
+            :is="toggleAttrs ? 'button' : 'div'"
+            v-bind="toggleAttrs"
+            class="headline-action"
           >
-            <span class="count">
-              {{ zh ? `${records.length}次` : `×${records.length}` }}
+            <span
+              v-if="toggleAttrs"
+              class="count"
+            >
+              {{ zh ? `${count}次` : `×${count}` }}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 12 12"
@@ -147,49 +167,29 @@ async function toggle(code: string) {
               class="percent"
               :class="{ rise: quote.percent > 0, fall: quote.percent < 0 }"
             >{{ signedPercent(quote.percent) }}</span>
-          </button>
+          </component>
         </div>
-        <button
-          v-if="expanded !== latest.code"
-          class="summary"
-          type="button"
-          @click="toggle(latest.code)"
-        >
-          <time>{{ exchangeStamp(latest.at).slice(11) }}</time>
-          <span
-            class="reason"
-            :class="[latest.direction > 0 ? 'rise' : 'fall', { target: latest.targets?.length }]"
-          >{{ reason }}</span>
-        </button>
-        <div
-          v-else
-          class="timeline"
-        >
+        <div class="records">
           <button
-            v-for="e in records.slice(0, limit)"
+            v-for="e in visible"
             :key="e.id"
             class="record"
             type="button"
             @click="$emit('detail', e)"
           >
             <time>{{ exchangeStamp(e.at, true).slice(11) }}</time>
-            <span
-              aria-hidden="true"
-              class="node"
-              :class="e.direction > 0 ? 'rise' : 'fall'"
-            />
             <span class="reasons">
               <span
-                v-for="(text, index) in alertReasons(e, zh)"
-                :key="index"
+                v-for="text in alertReasons(e, zh)"
+                :key="text"
                 class="reason"
-                :class="[e.direction > 0 ? 'rise' : 'fall', { target: !index && e.targets?.length }]"
+                :class="e.direction > 0 ? 'rise' : 'fall'"
               >{{ text }}</span>
             </span>
-            <span class="trigger-price">{{ priceText(e.price) }}</span>
+            <span class="trigger-price">{{ zh ? '触发价' : 'Trigger' }} <b>{{ priceText(e.price) }}</b></span>
           </button>
           <button
-            v-if="records.length > limit"
+            v-if="open && count > limit"
             class="more"
             type="button"
             @click="limit += batchSize"
@@ -253,28 +253,24 @@ nav {
 }
 .dates :deep(.filter-options) {
   width: 79px;
-  scrollbar-color: auto;
-  scrollbar-width: auto;
 }
 .feed {
   min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
+  /* WebKit does not reserve the custom scrollbar gutter with overflow: auto.
+     Keep the 4px track inside the panel padding, even on a short list. */
+  overflow-y: scroll;
+  margin-inline-end: -4px;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
 article {
   position: relative;
   border-bottom: 1px solid var(--line);
-  padding: 0 5px;
+  padding: 0 5px 2px;
 }
 article:last-child {
   border: none;
-}
-article:not(.expanded):hover,
-.record:hover,
-.more:hover {
-  background: var(--hover);
 }
 .fresh::before {
   content: '';
@@ -296,8 +292,12 @@ article:not(.expanded):hover,
   text-align: left;
   cursor: pointer;
 }
+.feed .record:hover,
+.feed .more:hover {
+  background: var(--hover);
+}
 .headline,
-.toggle,
+.headline-action,
 .count {
   display: flex;
   align-items: center;
@@ -319,11 +319,12 @@ article:not(.expanded):hover,
   font-weight: 650;
   line-height: 16px;
 }
-.name:hover {
+.name:hover,
+.name:focus-visible {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.toggle {
+.headline-action {
   flex: 1 0 auto;
   height: 100%;
 }
@@ -345,7 +346,7 @@ article:not(.expanded):hover,
 .expanded .count svg {
   transform: rotate(180deg);
 }
-.toggle:hover .count {
+.headline-action:hover .count {
   color: var(--panel-ink);
 }
 .price,
@@ -363,18 +364,6 @@ article:not(.expanded):hover,
   font-size: 10.5px;
   font-weight: 520;
 }
-.feed .summary {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  height: 17px;
-  padding-bottom: 3px;
-}
-.summary time {
-  min-width: 26px;
-}
 time,
 .trigger-price {
   color: var(--panel-muted);
@@ -383,57 +372,23 @@ time,
 }
 .reason {
   width: fit-content;
-}
-.summary .reason {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.target {
-  border-radius: 4px;
-  background: color-mix(in srgb, currentColor 9%, transparent);
-  padding: 0 4px;
-  font-weight: 550;
-  line-height: 15px;
-}
-.timeline {
-  padding-bottom: 4px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .feed .record {
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: 41px 6px minmax(0, 1fr) 43px;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
   gap: 5px;
-  align-items: center;
+  align-items: baseline;
   width: 100%;
-  min-height: 22px;
-  padding: 3px 0;
+  min-height: 17px;
+  padding: 1px 0;
   font-size: 9.5px;
   line-height: 15px;
-  position: relative;
 }
-.record:not(:first-child)::before,
-.record:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 48px;
-  height: 50%;
-  width: 1px;
-  background: rgb(var(--panel-tint-rgb) / 15%);
-}
-.record::before {
-  top: 0;
-}
-.record::after {
-  bottom: 0;
-}
-.node {
-  height: 5px;
-  width: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 2px var(--panel-surface);
-  z-index: 1;
+.record + .record {
+  margin-top: 2px;
 }
 .reasons {
   display: grid;
@@ -441,8 +396,12 @@ time,
   overflow-wrap: anywhere;
 }
 .trigger-price {
+  font-size: 8.5px;
+}
+.trigger-price b {
+  margin-inline-start: 2px;
   font-size: 9.5px;
-  font-weight: 550;
+  font-weight: 520;
 }
 .feed .more {
   width: 100%;
