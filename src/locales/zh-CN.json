@@ -220,6 +220,7 @@
       "fiveDay": "5日",
       "daily": "日K",
       "sourceTencent": "腾讯",
+      "sourceTencentUnadjusted": "腾讯 · 不复权",
       "sourceEastMoney": "东财",
       "sourceSina": "新浪",
       "loadingDetails": "正在加载详细行情…",

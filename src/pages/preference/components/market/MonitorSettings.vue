@@ -1,27 +1,23 @@
 <script setup lang="ts">
 import { emit, emitTo } from '@tauri-apps/api/event'
 import { Switch } from 'antdv-next'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import type { MonitorView } from '@/composables/useMonitor'
 
-import MonitorStar from '@/components/MonitorStar.vue'
-import PriceTargets from '@/components/PriceTargets.vue'
 import ProListItem from '@/components/pro-list-item/index.vue'
 import ProList from '@/components/pro-list/index.vue'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
-import { exchangeStamp, priceText } from '@/market/monitor'
 import { useCatStore } from '@/stores/cat'
 import { useWatchlistStore } from '@/stores/watchlist'
 
 import SettingsSelect from '../SettingsSelect.vue'
 
-const props = defineProps<{ monitor: MonitorView, names: Record<string, string> }>()
+const props = defineProps<{ monitor: MonitorView }>()
 const cat = useCatStore()
 const watchlist = useWatchlistStore()
-const current = ref('')
 const zh = computed(() => props.monitor.zh)
-const starredTabLabel = computed(() => zh.value ? '显示星标分组' : 'Show starred tab')
+const starredTabLabel = computed(() => zh.value ? '浮窗显示星标分组' : 'Show starred tab in panel')
 const settings = computed(() => props.monitor.data?.settings)
 const levels = computed(() => [
   { value: 'low', label: zh.value ? '低' : 'Low' },
@@ -93,52 +89,8 @@ function setStarredTab(visible: boolean) {
       </div>
     </template>
   </ProList>
-  <template v-if="settings">
-    <ProList :title="`${zh ? '星标盯盘' : 'Starred'} · ${monitor.stars.length}`">
-      <div
-        v-if="!monitor.stars.length"
-        class="settings-row"
-      >
-        <small>{{ zh ? '在自选列表或行情详情中点亮星标' : 'Star a security in your watchlist or chart' }}</small>
-      </div>
-      <div
-        v-for="star in monitor.stars"
-        :key="star.code"
-        class="settings-row settings-row-vertical"
-      >
-        <div class="security">
-          <button
-            :aria-label="zh ? '取消星标' : 'Unstar'"
-            class="unstar"
-            :disabled="monitor.busy"
-            type="button"
-            @click="monitor.toggleStar(star.code)"
-          >
-            <MonitorStar />
-          </button>
-          <span>{{ names[star.code] || star.name }}</span>
-          <small>{{ star.code }}</small>
-          <span class="last">{{ priceText(star.price) }}</span>
-          <small v-if="star.at">{{ exchangeStamp(star.at).slice(5) }}</small>
-          <button
-            :aria-expanded="current === star.code"
-            class="settings-button"
-            type="button"
-            @click="current = current === star.code ? '' : star.code"
-          >
-            <i class="i-lucide:bell" />{{ zh ? '到价提醒' : 'Price alerts' }}{{ star.targets.length || '' }}
-          </button>
-        </div>
-        <PriceTargets
-          v-if="current === star.code"
-          :code="star.code"
-          :monitor="monitor"
-        />
-      </div>
-    </ProList>
-  </template>
   <div
-    v-else-if="!monitor.notice"
+    v-if="!settings && !monitor.notice"
     class="settings-row"
   >
     <small>{{ zh ? '加载中…' : 'Loading…' }}</small>
@@ -146,8 +98,7 @@ function setStarredTab(visible: boolean) {
 </template>
 
 <style scoped>
-.rule,
-.security {
+.rule {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -156,20 +107,5 @@ function setStarredTab(visible: boolean) {
 small {
   font-size: 12px;
   color: var(--settings-muted);
-}
-.security {
-  font-variant-numeric: tabular-nums;
-}
-.unstar {
-  display: inline-flex;
-  color: var(--settings-accent);
-  font-size: 16px;
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
-}
-.last {
-  margin-left: auto;
 }
 </style>

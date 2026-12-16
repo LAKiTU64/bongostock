@@ -120,7 +120,7 @@ export function isValidCode(value: string) {
 }
 
 function initialData() {
-  return { codes: [] as string[], groups: [] as WatchlistGroup[], lastSyncedAt: 0, dirty: false }
+  return { codes: [] as string[], groups: [] as WatchlistGroup[], starredIndex: 0, lastSyncedAt: 0, dirty: false }
 }
 
 // The existing file stays attached to the connection used at upgrade. Window
@@ -146,6 +146,16 @@ export const useWatchlistStore = defineStore('activeWatchlist', () => {
   const scope = ref('')
   const active = shallowRef<ReturnType<typeof initialData>>(initialData())
   const groups = computed(() => active.value.groups)
+  // Stars are owned by the monitor. Only their position belongs to this
+  // local profile; never include this virtual row in the cloud watchlist.
+  const starredGroupId = computed(() => {
+    let id = '__monitor-stars'
+    while (groups.value.some(group => group.id === id)) id += '_'
+    return id
+  })
+  const starredIndex = computed(() => Number.isInteger(active.value.starredIndex)
+    ? clamp(active.value.starredIndex, 0, groups.value.length)
+    : 0)
   const codes = computed(() => active.value.codes)
   const dirty = computed(() => active.value.dirty)
   const lastSyncedAt = computed(() => active.value.lastSyncedAt)
@@ -243,6 +253,8 @@ export const useWatchlistStore = defineStore('activeWatchlist', () => {
   function removeGroup(id: string) {
     if (groups.value.length <= 1) return '至少保留一个分组'
 
+    const index = groups.value.findIndex(group => group.id === id)
+    if (index >= 0 && index < starredIndex.value) active.value.starredIndex = starredIndex.value - 1
     setGroups(groups.value.filter(group => group.id !== id))
     return ''
   }
@@ -285,14 +297,25 @@ export const useWatchlistStore = defineStore('activeWatchlist', () => {
     }))
   }
 
-  /** 重排分组：fromIndex → toIndex（走 setGroups 自动触发同步推送）。 */
-  function moveGroup(fromIndex: number, toIndex: number) {
-    const next = [...groups.value]
+  function groupsWithStarred(name: string, codes: string[]) {
+    const result = [...groups.value]
+    result.splice(starredIndex.value, 0, { id: starredGroupId.value, name, codes })
+    return result
+  }
+
+  /** Drag indices in settings include the virtual row; cloud indices do not. */
+  function moveGroup(fromIndex: number, toIndex: number, includeStarred = false) {
+    const next = includeStarred ? groupsWithStarred('', []) : [...groups.value]
     if (fromIndex < 0 || fromIndex >= next.length) return
     const [moved] = next.splice(fromIndex, 1)
     if (moved === undefined) return
     next.splice(Math.max(0, Math.min(toIndex, next.length)), 0, moved)
-    setGroups(next)
+    if (includeStarred) {
+      const index = next.findIndex(group => group.id === starredGroupId.value)
+      active.value.starredIndex = index
+      next.splice(index, 1)
+    }
+    if (next.some((group, i) => group.id !== groups.value[i]?.id)) setGroups(next)
   }
 
   function updatePanelSettings(values: Partial<StockPanelSettings>) {
@@ -308,6 +331,8 @@ export const useWatchlistStore = defineStore('activeWatchlist', () => {
   return {
     codes,
     groups,
+    groupsWithStarred,
+    starredGroupId,
     panel,
     totalCodes,
     lastSyncedAt,

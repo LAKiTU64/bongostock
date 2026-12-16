@@ -24,9 +24,8 @@ pub struct MarketResponse {
     pub body: String,
 }
 
-#[command]
-pub async fn market_request(request: MarketRequest) -> Result<MarketResponse, String> {
-    let base_url = Url::parse(request.base_url.trim())
+fn market_url(base: &str, path: &str) -> Result<Url, String> {
+    let base_url = Url::parse(base.trim())
         .map_err(|_| "外接行情地址不是有效的 URL".to_string())?;
 
     match base_url.scheme() {
@@ -38,18 +37,25 @@ pub async fn market_request(request: MarketRequest) -> Result<MarketResponse, St
         return Err("外接行情地址缺少主机名".to_string());
     }
 
-    let path = request.path.trim();
+    let path = path.trim();
     if !path.starts_with("/v1/") || path.contains("..") {
         return Err("外接行情路径必须是 /v1/ 下的接口".to_string());
     }
 
+    // A leading slash in join() would silently discard a gateway mount such as /preview.
+    let prefix = base_url.path().trim_end_matches('/');
     let url = base_url
-        .join(path)
+        .join(&format!("{prefix}{path}"))
         .map_err(|_| "外接行情接口路径无效".to_string())?;
-    if url.scheme() != base_url.scheme() || url.host_str() != base_url.host_str() {
-        return Err("外接行情接口不能跳转到其他主机".to_string());
+    if url.origin() != base_url.origin() || !url.path().starts_with(&format!("{prefix}/v1/")) {
+        return Err("外接行情接口不能跳转到其他地址".to_string());
     }
+    Ok(url)
+}
 
+#[command]
+pub async fn market_request(request: MarketRequest) -> Result<MarketResponse, String> {
+    let url = market_url(&request.base_url, &request.path)?;
     let method = match request.method.trim().to_uppercase().as_str() {
         "GET" => Method::GET,
         "POST" => Method::POST,
@@ -103,4 +109,20 @@ pub async fn market_request(request: MarketRequest) -> Result<MarketResponse, St
         status: status.as_u16(),
         body,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::market_url;
+
+    #[test]
+    fn market_url_keeps_the_gateway_mount_and_query() {
+        let path = "/v1/watchlist/monitor?brief=1&since=12";
+        for mount in ["", "/", "/preview", "/preview/"] {
+            let base = format!("https://example.com:8443{mount}");
+            let expected = format!("{}{path}", base.trim_end_matches('/'));
+            assert_eq!(market_url(&base, path).unwrap().as_str(), expected);
+        }
+        assert!(market_url("https://example.com/preview", "/v1/%2e%2e/%2e%2e/v1/test").is_err());
+    }
 }

@@ -86,6 +86,62 @@ test('the starred tab defaults on for existing installs and stays local to panel
   assert.deepEqual(reopened.codes, ['SZ000001'])
 })
 
+test('the starred row is movable from either side and persists per connection without dirtying cloud groups', async (t) => {
+  const files = new Map<string, Record<string, unknown>>()
+  const open = createDevice(t, files)
+  const { list } = open('owner')
+  await list.start()
+  const groups = ['a', 'b', 'c'].map(id => ({ id, name: id, codes: ['SZ000001'] }))
+  list.setGroups(groups, false)
+  const order = () => list.groupsWithStarred('★', []).map(group => group.name).join('')
+  assert.equal(order(), '★abc')
+  list.moveGroup(0, 2, true)
+  assert.equal(order(), 'ab★c')
+  list.moveGroup(2, 0, true)
+  list.moveGroup(1, 0, true)
+  assert.equal(order(), 'a★bc')
+  assert.equal(list.dirty, false)
+  assert.deepEqual(list.groups, groups)
+  assert.deepEqual(list.codes, ['SZ000001'])
+  await nextTick()
+  const reopened = open('owner').list
+  await reopened.start()
+  const other = open('guest').list
+  await other.start()
+  other.setGroups(groups, false)
+  assert.equal(reopened.groupsWithStarred('★', [])[0]?.id, 'a')
+  assert.equal(other.groupsWithStarred('★', [])[0]?.id, other.starredGroupId)
+  assert.equal(reopened.removeGroup('a'), '')
+  assert.equal(reopened.groupsWithStarred('★', [])[0]?.id, reopened.starredGroupId)
+})
+
+test('dragging across stars changes only real groups in the sync payload, even at the group limit', async (t) => {
+  const open = createDevice(t, undefined, ({ body }) => {
+    assert.equal(body.groups.length, 50)
+    assert.deepEqual(body.groups, expected)
+    return { status: 200, body: JSON.stringify({ groups: body.groups, updatedAt: 100 }) }
+  })
+  const { list } = open('owner')
+  await list.start()
+  const expected = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: String(i), codes: ['SZ000001'] }))
+  list.setGroups(expected, false)
+  list.moveGroup(0, 1, true)
+  list.moveGroup(50, 0, true)
+  expected.unshift(expected.pop()!)
+  const displayed = list.groupsWithStarred('★', ['SZ000001'])
+  assert.deepEqual(displayed.slice(0, 4).map(g => g.name), ['49', '0', '★', '1'])
+  assert.equal(list.dirty, true)
+  assert.equal(await pushPending(), true)
+  assert.equal(list.dirty, false)
+  list.moveGroup(2, 50, true)
+  assert.equal(list.dirty, false)
+  list.setGroups([{ id: '__monitor-stars', name: '★', codes: [] }], false)
+  const pulled = list.groupsWithStarred('★', ['SZ000001'])
+  assert.notEqual(pulled[0]?.id, pulled[1]?.id)
+  assert.equal(pulled[1]?.id, list.starredGroupId)
+  assert.deepEqual(list.codes, [])
+})
+
 test('switching token or gateway preserves each local list, pending edits and sync version', async (t) => {
   const files = new Map<string, Record<string, unknown>>([['watchlist', {
     groups: [{ id: 'legacy', name: 'Owner only', codes: ['SZ000001'] }],

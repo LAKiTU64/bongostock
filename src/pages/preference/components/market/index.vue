@@ -26,6 +26,7 @@ import { MAX_WATCHLIST_GROUPS, MAX_WATCHLIST_SIZE, useWatchlistStore } from '@/s
 
 import { marketMessages } from './marketMessages'
 import MonitorSettings from './MonitorSettings.vue'
+import StarredSecurities from './StarredSecurities.vue'
 import { useWatchlistDrag } from './watchlistDrag'
 
 const { t } = useI18n({ useScope: 'local', messages: marketMessages })
@@ -34,9 +35,11 @@ const market = useMarketStore()
 const monitor = useMonitor(() => true)
 const watching = ref(false)
 const groups = computed(() => watchlist.groups)
+const displayGroups = computed(() => monitor.groupsWithStars)
 const groupLimitReached = computed(() => groups.value.length >= MAX_WATCHLIST_GROUPS)
 const selectedId = ref('')
-const selected = computed(() => groups.value.find(group => group.id === selectedId.value))
+const selected = computed(() => displayGroups.value.find(group => group.id === selectedId.value))
+const viewingStars = computed(() => selectedId.value === watchlist.starredGroupId)
 const groupName = ref('')
 const groupList = ref<HTMLUListElement>()
 const renaming = ref(false)
@@ -53,12 +56,15 @@ const quoteNames = ref<Record<string, string>>({})
 const watchlistRoot = ref<HTMLElement>()
 const { active, announcement, start, cancel, groupCue, codeCue } = useWatchlistDrag({
   root: watchlistRoot,
-  groups: () => groups.value,
-  moveGroup: (from, to) => watchlist.moveGroup(from, to),
+  groups: () => displayGroups.value,
+  moveGroup: (from, to) => watchlist.moveGroup(from, to, true),
   moveCode: (id, from, to) => watchlist.moveCode(id, from, to),
 })
 
-watch(groups, (current, previous) => {
+watch(() => watchlist.scope, () => {
+  selectedId.value = displayGroups.value[0]?.id ?? ''
+})
+watch(displayGroups, (current, previous) => {
   if (current.some(group => group.id === selectedId.value)) return
   const index = previous?.findIndex(group => group.id === selectedId.value) ?? 0
   selectedId.value = current[Math.max(0, Math.min(index, current.length - 1))]?.id ?? ''
@@ -302,7 +308,7 @@ async function confirmSync() {
       </button>
     </nav>
     <p
-      v-if="monitor.notice && (watching || monitor.data)"
+      v-if="monitor.notice && (watching || viewingStars || monitor.data)"
       class="monitor-note"
       role="status"
     >
@@ -312,7 +318,6 @@ async function confirmSync() {
       v-if="watching"
       :key="watchlist.scope"
       :monitor="monitor"
-      :names="quoteNames"
     />
     <template v-else>
       <section class="settings-group sync">
@@ -380,7 +385,7 @@ async function confirmSync() {
             data-watchlist-groups
           >
             <li
-              v-for="(group, index) in groups"
+              v-for="(group, index) in displayGroups"
               :key="group.id"
               class="group-row"
               :class="[groupCue(group.id, index), { selected: selectedId === group.id, source: active?.kind === 'group' && active.groupId === group.id }]"
@@ -389,7 +394,7 @@ async function confirmSync() {
               <span
                 aria-hidden="true"
                 class="handle"
-                :class="{ inactive: groups.length < 2 }"
+                :class="{ inactive: displayGroups.length < 2 }"
                 @dragstart.prevent
                 @pointerdown="start($event, { kind: 'group', groupId: group.id })"
               ><i class="i-lucide:grip-vertical" /></span>
@@ -399,7 +404,19 @@ async function confirmSync() {
                 type="button"
                 @click="selectedId = group.id"
               >
-                <span>{{ group.name }}</span><span class="count">{{ group.codes.length }}</span>
+                <span
+                  v-if="group.id === watchlist.starredGroupId"
+                  class="starred-label"
+                >
+                  {{ group.name }}<MonitorStar />
+                  <i
+                    v-if="!watchlist.panel.showStarredTab"
+                    :aria-label="monitor.zh ? '浮窗中隐藏' : 'Hidden in panel'"
+                    class="i-lucide:eye-off"
+                  />
+                </span>
+                <span v-else>{{ group.name }}</span>
+                <span class="count">{{ group.codes.length }}</span>
               </button>
             </li>
           </ul>
@@ -436,7 +453,18 @@ async function confirmSync() {
         </section>
 
         <section class="list-panel details">
-          <template v-if="selected">
+          <template v-if="selected && viewingStars">
+            <header class="list-heading">
+              <h2>{{ selected.name }}</h2><span class="count">{{ selected.codes.length }}</span>
+            </header>
+            <StarredSecurities
+              :key="watchlist.scope"
+              :codes="selected.codes"
+              :monitor="monitor"
+              :names="quoteNames"
+            />
+          </template>
+          <template v-else-if="selected">
             <header class="list-heading">
               <form
                 v-if="renaming"
@@ -814,6 +842,17 @@ ul {
 }
 .selected .select-group {
   font-weight: 600;
+}
+.starred-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.starred-label svg {
+  color: var(--settings-accent);
+}
+.starred-label i {
+  color: var(--settings-muted);
 }
 .create-group {
   padding: 9px;

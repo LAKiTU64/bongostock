@@ -5,7 +5,7 @@ import test from 'node:test'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { commitGatewayToken, forgetGatewayToken, syncGatewayToken, tokenStored } from '../src/market/gatewayToken'
-import { alertLabel, exchangeStamp, priceText, shouldSignal, signedPercent } from '../src/market/monitor'
+import { alertLabel, alertQuote, alertReasons, alertsByDay, exchangeStamp, groupAlerts, priceText, shouldSignal, signedPercent } from '../src/market/monitor'
 import { useMarketStore } from '../src/stores/market'
 
 test('the pet only signals a fresh unread event, never an initial sync, replay, future tick or muted account', () => {
@@ -41,6 +41,34 @@ test('chart markers use exchange time rather than device time; rapid and price h
   }
   assert.equal(alertLabel(alert, true), '跌破 19.80 / 19.51 · 5分钟 -2.50% · 量增 3×')
   assert.equal(alertLabel(alert, false), 'Below 19.80 / 19.51 · 5m -2.50% · Vol 3×')
+  assert.deepEqual(alertReasons(alert, true), ['跌破 19.80 / 19.51', '5分钟 -2.50%'])
+})
+
+test('monitor groups by code within the exchange date and filter, not the security name or minute', () => {
+  const at = Date.parse('2026-12-15T05:11:39Z')
+  const a = { id: 4, at, name: '测试', code: 'SZ000066', price: 13.62, percent: -3.06, direction: 1 }
+  const b = { ...a, id: 3, code: 'SH600703', direction: -1, targets: [14, 13.7] }
+  const first = { ...a, id: 2, at: at - 30000, direction: -1 }
+  const days = alertsByDay([a, b, first, { ...a, id: 1, at: at - 86400000 }])
+  assert.deepEqual([...days.keys()], ['2026-12-15', '2026-12-14'])
+  const rows = days.get('2026-12-15')!
+  const all = groupAlerts(rows, 'all')
+  assert.deepEqual(all.map(g => g.latest.code), [a.code, b.code])
+  assert.deepEqual(all[0]!.records.map(r => exchangeStamp(r.at, true).slice(11)), ['13:11:39', '13:11:09'])
+  assert.deepEqual(groupAlerts(rows, 'up').map(g => g.latest), [a])
+  assert.deepEqual(groupAlerts(rows, 'down').map(g => g.latest), [b, first])
+  assert.deepEqual(groupAlerts(rows, 'price').map(g => g.records.length), [1])
+  assert.deepEqual(groupAlerts([], 'all'), [])
+})
+
+test('quote uses the latest same-session tick, never a stale tick or another day', () => {
+  const at = Date.parse('2026-12-15T06:30:48Z')
+  const event = { id: 4, at, name: '测试', code: 'SZ000066', price: 13.44, percent: -4.34, direction: 1 }
+  const star = { ...event, at: at + 10000, price: 13.4, prev: 14.05, targets: [] }
+  assert.equal(signedPercent(alertQuote(event, star).percent), '-4.63%')
+  for (const value of [undefined, { ...star, at: at - 1000 }, { ...star, prev: 0 }, { ...star, at: at + 86400000 }]) {
+    assert.deepEqual(alertQuote(event, value), { price: 13.44, percent: -4.34 })
+  }
 })
 
 test('native build selects a separate preview profile; preview read, save and clear never touch release files', async (t) => {

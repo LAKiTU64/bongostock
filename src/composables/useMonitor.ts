@@ -133,6 +133,12 @@ export function useMonitor(active: () => boolean, brief = false) {
     clearTimeout(timer)
   })
   const stars = computed(() => data.value?.stars ?? [])
+  // A quote-only refresh must not invalidate an in-progress watchlist drag.
+  const starredCodes = computed<string[]>((previous) => {
+    const codes = stars.value.map(star => star.code).filter(code => list.codes.includes(code))
+    return previous && previous.length === codes.length && codes.every((code, i) => previous[i] === code) ? previous : codes
+  })
+  const groupsWithStars = computed(() => list.groupsWithStarred(zh.value ? '星标' : 'Starred', starredCodes.value))
   const byCode = computed(() => new Map(stars.value.map(s => [s.code, s])))
   const events = computed(() => [...data.value?.events ?? []].sort((a, b) => b.at - a.at || b.id - a.id))
   const unread = computed(() => (head.value?.seq ?? 0) > (head.value?.read ?? 0))
@@ -150,7 +156,7 @@ export function useMonitor(active: () => boolean, brief = false) {
     unstar.value = ''
     await change({ action: 'star', code, value: !star })
   }
-  return reactive({ data, head, busy, loading, notice, zh, stars, byCode, events, unread, refresh, change, toggleStar })
+  return reactive({ data, head, busy, loading, notice, zh, stars, groupsWithStars, byCode, events, unread, refresh, change, toggleStar })
 }
 
 export type MonitorView = ReturnType<typeof useMonitor>

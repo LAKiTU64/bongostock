@@ -19,6 +19,7 @@ export type SecurityCandidate = Pick<StockQuote, 'code' | 'name'>
 
 export interface StockKline {
   date: string
+  adjust?: 'none' | 'qfq' | 'hfq'
   open: number
   close: number
   high: number
@@ -172,6 +173,7 @@ interface ExternalCandidate { code?: string, name?: string }
 
 interface ExternalKline {
   date?: string
+  adjust?: StockKline['adjust']
   open?: number | string
   close?: number | string
   high?: number | string
@@ -222,6 +224,7 @@ function normalizeExternalPoint(row: Partial<IntradayPoint>): IntradayPoint {
 function normalizeExternalKline(row: ExternalKline): StockKline {
   return {
     date: String(row.date ?? ''),
+    adjust: row.adjust,
     open: toFiniteNumber(row.open),
     close: toFiniteNumber(row.close),
     high: toFiniteNumber(row.high),
