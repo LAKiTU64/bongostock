@@ -60,6 +60,8 @@ const privateSource = computed(() => source.value === 'watchLater' || source.val
 const refreshingFavorites = computed(() => favoritesState.value.refreshing)
 const pagerVersion = ref(0)
 const playing = ref<FeedItem | null>(null)
+// A paused video still owns its player; only leaving the player clears the item.
+const playerOpen = computed(() => playing.value !== null)
 const playingContext = shallowRef<PlaybackContext>()
 const playingHistory = shallowRef<readonly BiliHistoryItem[]>([])
 const playingReporter = shallowRef<ProgressReporter>()
@@ -453,7 +455,7 @@ onUnmounted(() => {
   account.dispose()
 })
 
-defineExpose({ refresh, pause: stop })
+defineExpose({ refresh, stop, playerOpen })
 </script>
 
 <template>

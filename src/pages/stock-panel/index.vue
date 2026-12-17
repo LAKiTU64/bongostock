@@ -72,8 +72,7 @@ const trendError = ref('')
 const klineError = ref('')
 const panelMode = ref<'market' | 'monitor' | 'news' | 'fun'>('market')
 const showingDetail = computed(() => !!selectedQuote.value && (panelMode.value === 'market' || panelMode.value === 'monitor'))
-/** 摸鱼面板对外只暴露一个 refresh，工具栏的刷新键复用它。 */
-const funPanelRef = ref<{ refresh: () => void, pause: () => void } | null>(null)
+const funPanelRef = ref<InstanceType<typeof FunPanel> | null>(null)
 const newsLoading = ref(false)
 const detailNews = ref(false)
 const newsPanel = ref<InstanceType<typeof NewsPanel>>()
@@ -346,7 +345,7 @@ useTauriListen('stock-panel-dismiss-unpinned', dismissUnpinnedPanel)
 
 useTauriListen<StockPanelCloseReason>(LISTEN_KEY.CLOSE_STOCK_PANEL, ({ payload }) => {
   if (payload === 'boss') {
-    funPanelRef.value?.pause()
+    funPanelRef.value?.stop()
     void appWindow.emitTo(WINDOW_LABEL.STOCK_PANEL, 'stock-panel-playback-stopped')
   } else if (payload === 'blur') {
     scheduleFocusCheck()
@@ -788,7 +787,7 @@ async function performClosePanel(retainState: boolean) {
   closeInProgress = true
   clearTimeout(idleFadeTimer)
   idleFadeTimer = undefined
-  funPanelRef.value?.pause()
+  funPanelRef.value?.stop()
   stopAutoRefresh()
   const retentionSeconds = watchlistStore.panel.stateRetentionSeconds
   const shouldRetain = retainState && retentionSeconds > 0
@@ -1378,6 +1377,18 @@ function buildKlineChart(klines: StockKline[]) {
       :monitor="monitor"
       @detail="openAlert"
     />
+    <!-- Keep the same media element across tabs, but never mount a background feed. -->
+    <section
+      v-if="panelMode === 'fun' || funPanelRef?.playerOpen"
+      v-show="panelMode === 'fun'"
+      class="fun-view"
+    >
+      <FunPanel
+        ref="funPanelRef"
+        :hidden-for-playback="hiddenForPlayback"
+      />
+    </section>
+
     <section
       v-if="showingNews"
       class="news-view"
@@ -1399,16 +1410,6 @@ function buildKlineChart(klines: StockKline[]) {
         @activity="resetIdleFade"
         @group-change="selectGroup"
         @loading="newsLoading = $event"
-      />
-    </section>
-
-    <section
-      v-else-if="panelMode === 'fun'"
-      class="fun-view"
-    >
-      <FunPanel
-        ref="funPanelRef"
-        :hidden-for-playback="hiddenForPlayback"
       />
     </section>
 
