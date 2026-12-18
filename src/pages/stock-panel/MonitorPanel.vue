@@ -226,6 +226,7 @@ async function toggle(code: string) {
 }
 nav {
   display: flex;
+  box-sizing: border-box;
   align-items: center;
   min-height: 26px;
   gap: 2px;
