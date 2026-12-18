@@ -14,7 +14,7 @@ import { createHissRenderer, HISS_SECONDS } from '@/kurocat/hiss'
 import { loadKurocat } from '@/kurocat/runtime'
 import siamese from '@/kurocat/siamese.kurocat?raw'
 import { PetTyping } from '@/kurocat/typing'
-import { resolveCounterColors } from '@/utils/widgetColors'
+import { contrastingInk, resolveCounterColors } from '@/utils/widgetColors'
 
 const props = defineProps<{
   countLabel: string
@@ -34,7 +34,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ togglePanel: [] }>()
 const { t } = useI18n()
-const counterStyle = computed(() => resolveCounterColors(props.counterColors, props.keyboard.colors.base))
+const counterStyle = computed(() => {
+  const { background, foreground } = resolveCounterColors(props.counterColors, props.keyboard.colors.base)
+  return {
+    'backgroundColor': background,
+    'color': foreground,
+    '--unread-color': contrastingInk(background) === '#ffffff' ? '#ffc65e' : '#804600',
+  }
+})
 
 const canvas = ref<HTMLCanvasElement>()
 const counter = ref<HTMLButtonElement>()
@@ -415,7 +422,7 @@ onUnmounted(() => {
       'is-tilted': effects?.levelKeyboard === false,
     }"
     :disabled="dragging"
-    :style="{ backgroundColor: counterStyle.background, color: counterStyle.foreground }"
+    :style="counterStyle"
     type="button"
     @click.stop="emit('togglePanel')"
     @pointerdown.stop
@@ -434,32 +441,18 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-.pet-counter.has-unread::before {
-  position: absolute;
-  right: calc(100% + 3px);
-  top: 50%;
-  width: calc(4px * var(--pet-scale, 1));
-  aspect-ratio: 1;
-  transform: translateY(-50%);
-  background: #e8b568;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1px #58371052,
-    0 0 0 2px #fff9;
-  pointer-events: none;
-  content: '';
-}
-
 .pet-counter {
   --counter-rotation: 0deg;
+  --unread-dot: 0px;
 
   /* Match the painted right edge of the keyboard, including the rounded rim. */
   position: absolute;
   top: 91.1%;
   right: 19.4%;
-  display: grid;
+  display: block;
   box-sizing: border-box;
-  min-width: calc(22px * var(--pet-scale, 1));
+  /* Extend left by the dot and its gap, even when the digit count is short. */
+  min-width: calc(22px * var(--pet-scale, 1) + 2 * var(--unread-dot));
   padding: calc(1.7px * var(--pet-scale, 1)) calc(4.2px * var(--pet-scale, 1));
   transform: translate(-1px, -2px) rotate(var(--counter-rotation));
   transform-origin: top right;
@@ -473,6 +466,22 @@ onUnmounted(() => {
   white-space: nowrap;
   cursor: pointer;
   transition: opacity 100ms ease 160ms;
+}
+
+.pet-counter.has-unread {
+  --unread-dot: 0.44em;
+}
+
+.pet-counter.has-unread::before {
+  display: inline-block;
+  width: var(--unread-dot);
+  height: var(--unread-dot);
+  margin-right: var(--unread-dot);
+  /* Center on the digits above their baseline, not on the button box. */
+  vertical-align: 0.14em;
+  background: var(--unread-color);
+  border-radius: 50%;
+  content: '';
 }
 
 .pet-counter.is-flipped {

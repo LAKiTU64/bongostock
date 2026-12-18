@@ -25,6 +25,7 @@ BongoStock Gateway 为客户端提供行情、盯盘、资讯、自选同步和 
 | B 站账号 | `GET /v1/bili/status`、`GET /v1/bili/qrcode`、`GET /v1/bili/qrcode/poll`、`DELETE /v1/bili/session` |
 | 稍后再看 | `GET /v1/bili/watch-later`（列表）、`POST /v1/bili/watch-later`（添加或移除单个视频） |
 | 历史、进度与分 P | `GET /v1/bili/history`、`POST /v1/bili/progress`、`GET /v1/bili/parts` |
+| 视频信息 | `GET /v1/bili/info?bvid=…`，点开信息时读取完整标题、UP 主、发布时间和简介。接口不可用不影响播放。 |
 | 收藏 | `GET /v1/bili/favorites/folders`、`GET /v1/bili/favorites/videos`（只读） |
 | 视频列表与每周必看期数 | `GET /v1/feeds`、`GET /v1/feeds/weekly/issues` |
 | 封面与播放流 | `/v1/media/cover`、`/v1/media/stream` |

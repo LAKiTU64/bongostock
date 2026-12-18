@@ -39,6 +39,24 @@ export interface VideoParts {
   parts: VideoPart[]
 }
 
+export interface VideoInfo {
+  bvid: string
+  title: string
+  author?: string
+  publishedAt?: string
+  description: string
+}
+
+export async function fetchVideoInfo(bvid: string, connection: GatewayConnection): Promise<VideoInfo> {
+  const info = await requestGateway<VideoInfo>(`/v1/bili/info?${new URLSearchParams({ bvid })}`, 'GET', null, connection)
+  if (info?.bvid !== bvid || typeof info.title !== 'string' || !info.title.trim()
+    || typeof info.description !== 'string' || (info.author != null && typeof info.author !== 'string')
+    || (info.publishedAt != null && typeof info.publishedAt !== 'string')) {
+    throw new Error('Invalid video information')
+  }
+  return info
+}
+
 export async function fetchVideoParts(bvid: string, connection?: GatewayConnection): Promise<VideoParts> {
   return requestGateway<VideoParts>(`/v1/bili/parts?${new URLSearchParams({ bvid })}`, 'GET', null, connection)
 }

@@ -7,28 +7,38 @@ import { useI18n } from 'vue-i18n'
 
 import type { AudioOutputState } from '@/market/audioSafety'
 import type { BiliHistoryItem, PlaybackContext } from '@/market/biliHistory'
-import type { FeedItem, VideoPart } from '@/market/feedService'
+import type { FeedItem, VideoInfo, VideoPart } from '@/market/feedService'
 import type { ProgressReporter } from '@/market/progressReporter'
 
 import { INVOKE_KEY, LISTEN_KEY } from '@/constants'
 import { createAudioSafety } from '@/market/audioSafety'
 import { cloudHistoryItems, cloudPartResume, preferredHistoryCid } from '@/market/biliHistory'
 import { watchLaterResume } from '@/market/biliWatchLater'
-import { fetchVideoParts } from '@/market/feedService'
+import { fetchVideoInfo, fetchVideoParts } from '@/market/feedService'
 import { formatVideoTime, resumePosition } from '@/market/videoHistory'
 
 const props = defineProps<{ item: FeedItem, context: PlaybackContext, cloudHistory: readonly BiliHistoryItem[], signal: AbortSignal, reporter: ProgressReporter, syncMessage: string, hiddenForPlayback: boolean }>()
 
 const emit = defineEmits<{ back: [] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 // Never resolve connection or identity from mutable settings while a video is open.
 const context = props.context
 const parts = ref<VideoPart[]>([])
 const selected = ref<VideoPart>()
 const videoEl = ref<HTMLVideoElement>()
-const showParts = ref(false)
+const overlay = ref<'parts' | 'info'>()
+const info = ref<VideoInfo>()
+const loadingInfo = ref(false)
+const videoTitle = computed(() => info.value?.title || props.item.title)
+const author = computed(() => info.value?.author || props.item.author)
+const publishedAt = computed(() => {
+  // A dynamic's timestamp can describe the post rather than the video.
+  const value = info.value?.publishedAt ?? (props.item.source === 'dynamic' ? undefined : props.item.publishedAt)
+  if (!value || !Number.isFinite(Date.parse(value))) return ''
+  return new Date(value).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23' })
+})
 const loading = ref(true)
 const error = ref('')
 const paused = ref(true)
@@ -113,7 +123,27 @@ function selectPart(part: VideoPart, userInitiated = false) {
   duration.value = 0
   seekPreview.value = undefined
   selected.value = part
-  showParts.value = false
+  if (overlay.value === 'parts') overlay.value = undefined
+}
+
+// VideoPlayer is keyed by video and account. All parts share the same information.
+async function loadInfo() {
+  if (info.value || loadingInfo.value || !props.item.bvid || props.signal.aborted) return
+  loadingInfo.value = true
+  try {
+    const result = await fetchVideoInfo(props.item.bvid, context.connection)
+    if (!disposed && !props.signal.aborted) info.value = result
+  } catch {
+    // A missing or unavailable metadata endpoint must not interrupt playback.
+    info.value = undefined
+  } finally {
+    loadingInfo.value = false
+  }
+}
+
+function toggleInfo() {
+  overlay.value = overlay.value === 'info' ? undefined : 'info'
+  if (overlay.value === 'info') void loadInfo()
 }
 
 async function loadParts(userInitiated = false) {
@@ -281,8 +311,8 @@ function retry() {
 }
 
 function back() {
-  if (showParts.value) {
-    showParts.value = false
+  if (overlay.value) {
+    overlay.value = undefined
     return
   }
   stop()
@@ -318,11 +348,11 @@ defineExpose({ stop })
 <template>
   <div
     class="video-player"
-    :class="{ 'parts-open': showParts }"
+    :class="{ 'overlay-open': overlay }"
   >
     <div class="player-heading">
       <button
-        :aria-label="showParts ? t('panelText.video.backToPlayer') : t('panelText.video.backToList')"
+        :aria-label="overlay ? t('panelText.video.backToPlayer') : t('panelText.video.backToList')"
         class="back"
         type="button"
         @click="back"
@@ -334,16 +364,36 @@ defineExpose({ stop })
       </button>
       <span
         class="player-title"
-        :title="item.title"
-      >{{ item.title }}</span>
+        :title="overlay === 'info' ? undefined : videoTitle"
+      >{{ overlay === 'info' ? t('panelText.video.info') : videoTitle }}</span>
       <button
         v-if="parts.length > 1"
-        :aria-expanded="showParts"
+        :aria-expanded="overlay === 'parts'"
         class="parts-button"
         type="button"
-        @click="showParts = !showParts"
+        @click="overlay = overlay === 'parts' ? undefined : 'parts'"
       >
         P{{ selected?.page }} / {{ parts.length }}
+      </button>
+      <button
+        :aria-expanded="overlay === 'info'"
+        :aria-label="t('panelText.video.info')"
+        class="info-button"
+        :title="t('panelText.video.info')"
+        type="button"
+        @click="toggleInfo"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+          />
+          <path d="M12 11.5V16M12 8h.01" />
+        </svg>
       </button>
     </div>
     <div class="video-surface">
@@ -351,7 +401,7 @@ defineExpose({ stop })
         v-if="selected"
         :key="`${selected.cid}:${generation}`"
         :ref="mountVideo"
-        :aria-label="`${item.title} P${selected.page}`"
+        :aria-label="`${videoTitle} P${selected.page}`"
         controlslist="nofullscreen noremoteplayback nodownload"
         disablepictureinpicture
         disableremoteplayback
@@ -372,7 +422,7 @@ defineExpose({ stop })
         @waiting="onSuspended"
       />
       <div
-        v-if="loading || error"
+        v-if="(loading || error) && overlay !== 'info'"
         class="player-status"
         :role="error ? 'alert' : 'status'"
       >
@@ -386,9 +436,9 @@ defineExpose({ stop })
         </button>
       </div>
       <div
-        v-if="showParts"
+        v-if="overlay === 'parts'"
         :aria-label="t('panelText.video.parts')"
-        class="parts-list panel-scroll"
+        class="player-overlay parts-list panel-scroll"
       >
         <button
           v-for="part in parts"
@@ -396,15 +446,56 @@ defineExpose({ stop })
           :aria-current="selected?.cid === part.cid ? 'true' : undefined"
           :class="{ active: selected?.cid === part.cid }"
           type="button"
-          @click="selected?.cid === part.cid ? showParts = false : selectPart(part, true)"
+          @click="selected?.cid === part.cid ? overlay = undefined : selectPart(part, true)"
         >
           <span>P{{ part.page }} {{ part.title }}</span>
           <span class="part-duration">{{ formatVideoTime(part.durationSec) }}</span>
         </button>
       </div>
+      <section
+        v-else-if="overlay === 'info'"
+        :aria-busy="loadingInfo"
+        :aria-label="t('panelText.video.info')"
+        class="player-overlay video-info panel-scroll"
+        tabindex="0"
+      >
+        <h2>{{ videoTitle }}</h2>
+        <div
+          v-if="author || publishedAt"
+          class="info-meta"
+        >
+          <span
+            v-if="author"
+            class="info-author"
+          >
+            <span class="up-label">UP</span>{{ author }}
+          </span>
+          <time v-if="publishedAt">{{ publishedAt }}</time>
+        </div>
+        <p
+          v-if="info"
+          class="info-description"
+        >
+          {{ info.description || t('panelText.video.noDescription') }}
+        </p>
+        <p
+          v-else
+          class="info-status"
+          role="status"
+        >
+          {{ loadingInfo ? t('panelText.video.loadingInfo') : t('panelText.video.infoFailed') }}
+          <button
+            v-if="!loadingInfo"
+            type="button"
+            @click="loadInfo"
+          >
+            {{ t('panelText.common.retry') }}
+          </button>
+        </p>
+      </section>
     </div>
     <p
-      v-if="(message || syncMessage) && !showParts && !error"
+      v-if="(message || syncMessage) && !overlay && !error"
       class="player-message"
       role="status"
     >
@@ -508,20 +599,28 @@ defineExpose({ stop })
   padding: 0 2px;
 }
 .player-heading,
-.player-controls {
+.player-controls,
+.video-info {
   background: rgb(0 0 0 / 65%);
+}
+.player-heading,
+.player-controls {
   color: #fff;
   opacity: 0;
   pointer-events: none;
 }
 .video-player:hover .player-heading,
 .video-player:hover .player-controls,
-.video-player.parts-open .player-heading,
-.video-player.parts-open .player-controls,
+.video-player.overlay-open .player-heading,
+.video-player.overlay-open .player-controls,
 .video-player:has(:focus-visible) .player-heading,
 .video-player:has(:focus-visible) .player-controls {
   opacity: 1;
   pointer-events: auto;
+}
+.video-player:has(.parts-list) .player-heading,
+.video-player:has(.parts-list) .player-controls {
+  background: #19191b;
 }
 button {
   display: inline-flex;
@@ -570,6 +669,13 @@ svg {
   font-size: 10px;
   white-space: nowrap;
 }
+.player-heading button:hover,
+.player-heading button[aria-expanded='true'] {
+  background: rgb(255 255 255 / 18%);
+}
+.info-button svg {
+  stroke-width: 2.2;
+}
 .video-surface {
   position: relative;
   display: flex;
@@ -584,6 +690,10 @@ video {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+video:only-child,
+.video-surface:has(.video-info) {
+  background: #101011;
 }
 video::-webkit-media-controls {
   display: none !important;
@@ -604,15 +714,72 @@ video::-webkit-media-controls {
 .player-status button {
   background: rgb(var(--panel-tint-rgb) / 8%);
 }
-.parts-list {
+.player-overlay {
   --panel-tint-rgb: 255 255 255;
 
   position: absolute;
   z-index: 1;
   inset: 23px 0 26px;
   overflow-y: auto;
-  background: rgb(0 0 0 / 82%);
   color: #fff;
+}
+.video-info {
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.video-info h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.info-meta,
+.info-author {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.info-meta {
+  flex-wrap: wrap;
+  margin-top: 5px;
+  color: rgb(255 255 255 / 84%);
+  font-size: 10px;
+}
+.info-meta time {
+  margin-left: auto;
+  color: rgb(255 255 255 / 65%);
+  font-variant-numeric: tabular-nums;
+}
+.up-label {
+  padding: 1px 2px;
+  border: 1px solid rgb(255 255 255 / 47%);
+  border-radius: 3px;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1;
+}
+.info-description,
+.info-status {
+  margin: 7px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 14%);
+  color: rgb(255 255 255 / 83%);
+}
+.info-description {
+  white-space: pre-wrap;
+}
+.info-status button {
+  margin-left: 4px;
+  padding: 1px 6px;
+  background: rgb(255 255 255 / 13%);
+}
+.parts-list {
+  background: rgb(0 0 0 / 82%);
 }
 .parts-list button {
   display: flex;
