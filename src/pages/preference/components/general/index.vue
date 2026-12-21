@@ -101,7 +101,7 @@ watch(shortcutsOpen, async (open) => {
           aria-labelledby="startup-label"
           :checked="generalStore.app.autostart"
           :disabled="changingStartup"
-          @update:checked="changeAutostart"
+          @change="changeAutostart"
         />
       </div>
       <p
@@ -134,7 +134,7 @@ watch(shortcutsOpen, async (open) => {
           aria-labelledby="manual-admin-label"
           :checked="manualAdmin"
           :disabled="!adminReady || changingAdmin"
-          @update:checked="changeManualAdmin"
+          @change="changeManualAdmin"
         />
       </div>
       <Language />

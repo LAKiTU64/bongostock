@@ -259,7 +259,7 @@ function scaleBars(bars: Bar[]) {
   }))
 }
 
-export function barAt(bars: Bar[], x: number) {
+export function barAt<T extends Bar>(bars: readonly T[], x: number) {
   // Do not snap into a missing minute or the future part of today's chart.
   return bars.find(bar => x >= bar.x - bar.slot / 2 && x < bar.x + bar.slot / 2)
 }

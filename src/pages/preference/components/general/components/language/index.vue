@@ -15,9 +15,10 @@ const options = [
     <label for="settings-language">{{ $t('pages.preference.general.labels.language') }}</label>
     <SettingsSelect
       id="settings-language"
-      v-model="generalStore.appearance.language"
       :label="$t('pages.preference.general.labels.language')"
+      :model-value="generalStore.appearance.language ?? LANGUAGE.EN_US"
       :options="options"
+      @update:model-value="generalStore.appearance.language = $event"
     />
   </div>
 </template>

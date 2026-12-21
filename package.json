@@ -13,6 +13,7 @@
     "mac:build-debug": "tauri build --debug --bundles app && tsx scripts/signMacDebug.ts",
     "audit:release": "node scripts/auditReleaseAssets.mjs",
     "check:docs": "node scripts/checkDocs.mjs",
+    "typecheck": "vue-tsc --noEmit",
     "test:news": "tsx --test test/news.test.ts",
     "test:windows": "tsx --test test/windowRecovery.test.ts test/windowStateLifecycle.test.ts",
     "test:watchlist": "tsx --test test/watchlistDrag.test.ts test/watchlistSyncSession.test.ts test/watchlistProfile.test.ts",
@@ -71,6 +72,7 @@
     "typescript": "^5.9.3",
     "unocss": "^66.6.8",
     "vite": "^6.4.2",
-    "vite-plugin-dayjs": "^1.0.2"
+    "vite-plugin-dayjs": "^1.0.2",
+    "vue-tsc": "3.1.8"
   }
 }

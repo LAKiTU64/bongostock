@@ -98,7 +98,8 @@ const skinStore = useSkinStore()
 const displayScaleFactor = ref(globalThis.devicePixelRatio)
 const selectedCat = computed(() => skinStore.resolveCat(catStore.catSkinId))
 const selectedKeyboard = computed(() => skinStore.resolveKeyboard(catStore.keyboardSkinId))
-const countLabel = computed(() => new Intl.NumberFormat('en-US').format(catStore.interactionCount).replaceAll(',', ' '))
+const countFormatter = new Intl.NumberFormat('en-US')
+const countLabel = computed(() => countFormatter.format(catStore.interactionCount).replace(/,/g, ' '))
 const layout = computed(() => compactPetLayout(catStore.window.scale, isMac ? 1 : displayScaleFactor.value))
 const compactPetStyle = computed(() => ({
   '--pet-scale': layout.value.scale,

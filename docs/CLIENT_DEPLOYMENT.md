@@ -40,8 +40,10 @@ CARGO_TARGET_DIR="$PWD/target" pnpm mac:build-debug
 
 ## 检查
 
+`pnpm typecheck` 使用 `vue-tsc` 同时检查 TypeScript 源码和 Vue 模板，不生成构建产物。
+
 ```sh
-pnpm exec tsc --noEmit
+pnpm typecheck
 pnpm exec tsx --test test/*.test.ts
 pnpm check:docs
 pnpm run build:vite
