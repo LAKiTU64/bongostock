@@ -239,6 +239,7 @@
       "source": "Data source: {source}",
       "candleValues": "O {open}  H {high}  L {low}  C {close}",
       "priceValues": "Price {price}  Avg {average}",
+      "indexValue": "Index {price}",
       "volumeChart": "Volume",
       "volumeValue": "Vol {lots} lots",
       "fiveMinuteVolume": "5m vol {lots} lots"

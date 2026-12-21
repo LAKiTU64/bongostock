@@ -69,6 +69,36 @@ test('a one-sided rally includes minute extremes and averages without rounding t
   assert.ok(avg.position(10.081) > 0)
 })
 
+test('index trends omit the feed average from both the plot and its scale', () => {
+  const points = [
+    { ...point(3613.73), average: 3694.951 },
+    { ...point(3626.33), high: 3635.61, average: 3685.21 },
+  ]
+  for (const code of ['SH000001', 'SH000300', 'SH000688', 'SZ399001', 'SZ399006']) {
+    const axis = trendAxis(points, [], 3619.74, 2, code)!
+    assert.equal(axis.showAverage, false)
+    assert.deepEqual([axis.min, axis.reference, axis.max], [3603.87, 3619.74, 3635.61])
+    assert.equal(axis.position(3619.74), 0.5)
+  }
+})
+
+test('multi-day index trends ignore low averages even without a prior close', () => {
+  const points = [{ ...point(3010, '2026-12-10'), average: 2900 }, point(3020)]
+  const axis = trendAxis(points, [point(3000, '20261209')], 3010, 2, 'SZ399006')!
+  assert.equal(axis.showAverage, false)
+  assert.deepEqual([axis.min, axis.reference, axis.max], [2980, 3000, 3020])
+  const fallback = trendAxis(points, [], 3010, 2, 'SZ399006')!
+  assert.deepEqual([fallback.min, fallback.reference, fallback.max], [3010, undefined, 3020])
+})
+
+test('stocks and ETFs still include the average, even when their digits match an index', () => {
+  for (const code of ['SZ000001', 'SH600000', 'SZ159593', 'SH510300']) {
+    const axis = trendAxis([{ ...point(10), average: 10.2 }], [], 10, 2, code)!
+    assert.equal(axis.showAverage, true)
+    assert.equal(axis.max, 10.2)
+  }
+})
+
 test('a flat opening and a single tick keep a finite, symmetric minimum range', () => {
   const flat = trendAxis([point(1.21)], [], 1.21, 3)!
   assert.deepEqual([flat.min, flat.max, flat.position(1.21)], [1.208, 1.212, 0.5])

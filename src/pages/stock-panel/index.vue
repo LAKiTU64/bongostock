@@ -954,12 +954,15 @@ function handleChartPointerMove(event: PointerEvent) {
 
   if (!point) return
 
+  const price = formatChartPrice(point.close)
   chartHover.value = {
     left: x,
     top: Math.max(3, y - 29),
     alignRight,
     title: point.timestamp,
-    detail: t('panelText.panel.priceValues', { price: formatChartPrice(point.close), average: formatChartPrice(point.average) }),
+    detail: detailChart.value?.averagePath
+      ? t('panelText.panel.priceValues', { price, average: formatChartPrice(point.average) })
+      : t('panelText.panel.indexValue', { price }),
   }
 }
 
@@ -1067,7 +1070,7 @@ function isAbortError(error: unknown) {
  * 14:18 would draw a line all the way to the 15:00 edge.
  */
 function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
-  const axis = trendAxis(points, dailyKlines.value, detailQuote.value.yesterday, detailDigits.value)
+  const axis = trendAxis(points, dailyKlines.value, detailQuote.value.yesterday, detailDigits.value, selectedQuote.value?.code)
   if (!axis) return undefined
 
   const innerWidth = CHART_WIDTH - CHART_PADDING_X * 2
@@ -1110,7 +1113,7 @@ function buildTrendChart(points: IntradayPoint[], mode: DetailMode) {
   return {
     markers,
     closePath: buildPath(point => point.close),
-    averagePath: buildPath(point => point.average),
+    averagePath: axis.showAverage ? buildPath(point => point.average) : undefined,
     ticks: axis.ticks,
     firstDate: points[0]?.date ?? '',
     lastDate: points.at(-1)?.date ?? '',
@@ -1535,6 +1538,7 @@ function buildKlineChart(klines: StockKline[]) {
             :y2="CHART_HEIGHT - CHART_PADDING_Y"
           />
           <path
+            v-if="detailChart.averagePath"
             class="average-line"
             :d="detailChart.averagePath"
           />

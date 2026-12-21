@@ -36,9 +36,11 @@ export function trendQuote(series: TrendSeries | undefined, bars: readonly Stock
   return { price, percent, yesterday }
 }
 
-export function trendAxis(points: readonly IntradayPoint[], bars: readonly StockKline[], yesterday: number | undefined, digits: number) {
+export function trendAxis(points: readonly IntradayPoint[], bars: readonly StockKline[], yesterday: number | undefined, digits: number, code = '') {
   const first = points[0]
   if (!first) return
+  // For indices the feed's "average" is not a traded average price.
+  const showAverage = !/^(?:SH000|SZ399)\d{3}$/i.test(code)
   // Both feeds report *today's* previous close even on a multi-day response.
   const reference = first.date !== points.at(-1)?.date
     ? previousClose(bars, first.date)
@@ -47,7 +49,7 @@ export function trendAxis(points: readonly IntradayPoint[], bars: readonly Stock
   let low = Infinity
   let high = -Infinity
   for (const p of points) {
-    for (const value of [p.low, p.high, p.close, p.average]) {
+    for (const value of [p.low, p.high, p.close, showAverage ? p.average : undefined]) {
       if (!validPrice(value)) continue
       low = Math.min(low, value)
       high = Math.max(high, value)
@@ -64,6 +66,7 @@ export function trendAxis(points: readonly IntradayPoint[], bars: readonly Stock
   const radius = Math.ceil(distance - 1e-8)
   const offsets = reference === undefined ? [radius, -radius] : [radius, 0, -radius]
   return {
+    showAverage,
     min: (center - radius) / unit,
     max: (center + radius) / unit,
     reference: reference === undefined ? undefined : center / unit,
