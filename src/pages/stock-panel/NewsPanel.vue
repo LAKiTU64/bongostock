@@ -1,838 +1,500 @@
 <script setup lang="ts">
-import { openUrl } from '@tauri-apps/plugin-opener'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { StockQuote } from '@/market/marketService'
-import type {
-  NewsItem,
-  NewsScope,
-  NewsSearchResult,
-  NewsSecurityContext,
-} from '@/news/newsService'
+import type { UpdateMode } from '@/news/feedSession'
+import type { DispatchPreview, FeedStory, HeadlineTopic, NewsArticle, NewsSection, NewsSecurityContext } from '@/news/newsService'
 
-import { fetchNews } from '@/news/newsService'
-import { useNewsStore } from '@/stores/news'
+import { articleRuns, compactDispatch, createNewsTimeFormatter, groupReports, headlineTopics, nextNewsDay, searchableStories } from '@/news/newsService'
+import { createNewsPaging } from '@/news/scrollPaging'
+import { fetchNewsArticle, useNewsStore } from '@/stores/news'
 import { useWatchlistStore } from '@/stores/watchlist'
 
+import NewsBackButton from './NewsBackButton.vue'
 import NewsFilterSelect from './NewsFilterSelect.vue'
+import NewsReader from './NewsReader.vue'
+import NewsStory from './NewsStory.vue'
 
 const props = defineProps<{
-  activeGroupId: string
-  quotes: StockQuote[]
+  active: boolean
   security?: NewsSecurityContext
   refreshToken: number
 }>()
-
-const emit = defineEmits<{
-  activity: []
-  groupChange: [id: string]
-  loading: [value: boolean]
-}>()
-
+const emit = defineEmits<{ activity: [], loading: [value: boolean] }>()
 const { t, locale } = useI18n()
-
-const timeRangeOptions = computed(() => [['1d', t('panelText.news.oneDay')], ['3d', t('panelText.news.threeDays')], ['7d', t('panelText.news.sevenDays')], ['all', t('panelText.news.allDays')]] as const)
-const depthOptions = computed(() => [['standard', t('panelText.news.tenResults')], ['extended', t('panelText.news.twentyResults')]] as const)
 const newsStore = useNewsStore()
-const watchlistStore = useWatchlistStore()
-const loading = ref(false)
-const errorMessage = ref('')
-const result = ref<NewsSearchResult>()
+const watchlist = useWatchlistStore()
+const tabs = ['headlines', 'wire'] as const
+const tab = ref<typeof tabs[number]>('headlines')
+const topic = ref<HeadlineTopic | ''>('')
 const query = ref('')
-const lastQuery = ref('')
-const showCustomQuery = ref(false)
-const showSecurityContext = ref(newsStore.scope === 'security')
-const securityCode = ref('')
-const selectedItem = ref<NewsItem>()
-const dirty = ref(true)
-let requestId = 0
-let listDrag: { pointerId: number, startY: number, scrollTop: number, moved: boolean } | undefined
-
-const presetOptions = computed<readonly (readonly [string, string])[]>(() => {
-  if (newsStore.scope === 'briefing') {
-    return [
-      ['auto', t('panelText.news.automatic')],
-      ['morning', t('panelText.news.morning')],
-      ['noon', t('panelText.news.noon')],
-      ['evening', t('panelText.news.evening')],
-      ['weekend', t('panelText.news.weekend')],
-    ]
+const searching = ref(false)
+const searchInput = ref<HTMLInputElement>()
+const scroll = ref<HTMLElement>()
+const reader = ref<InstanceType<typeof NewsReader>>()
+const selected = shallowRef<FeedStory>()
+const initial = shallowRef<NewsArticle>()
+const preview = shallowRef<DispatchPreview>()
+const expanded = reactive(new Set<string>())
+const reading = ref(false)
+const { editions, pending, errors, update } = newsStore.getFeed(watchlist.scope)
+const securityFeed = computed<NewsSection | undefined>(() => props.security && `security:${props.security.code}`)
+const sections = computed<NewsSection[]>(() => {
+  if (securityFeed.value) return [securityFeed.value]
+  return searching.value ? ['headlines', 'wire'] : [tab.value]
+})
+const view = computed(() => {
+  if (securityFeed.value) return securityFeed.value
+  if (searching.value) return 'search'
+  return tab.value === 'headlines' ? `topic:${topic.value}` : tab.value
+})
+const offsets = new Map<string, number>()
+const timeline = computed(() => !!props.security || (!searching.value && tab.value === 'wire'))
+const topics = computed(() => {
+  const labels = new Set(editions.headlines?.items.flatMap(item => item.topics ?? []))
+  return [['', t('panelText.news.allTopics')] as const, ...headlineTopics.filter(topic => labels.has(topic)).map(key => [key, t(`panelText.news.topics.${key}`)] as const)]
+})
+const ids = computed(() => new Set(newsStore.readIds))
+const items = computed(() => {
+  if (securityFeed.value) return editions[securityFeed.value]?.items ?? []
+  const headlines = editions.headlines?.items ?? []
+  const wire = editions.wire?.items ?? []
+  if (searching.value) return searchableStories(headlines, wire, query.value)
+  if (timeline.value) return wire
+  const key = topic.value
+  return key ? headlines.filter(row => row.topics?.includes(key)) : headlines
+})
+const wireIds = computed(() => new Set(editions.wire?.items.map(item => item.id)))
+const grouped = computed(() => groupReports(items.value))
+const rows = computed(() => grouped.value.flatMap(({ item, others }) => [
+  { item, count: others.length, nested: false },
+  ...expanded.has(item.id) ? others.map(other => ({ item: other, count: 0, nested: true })) : [],
+]))
+const loading = computed(() => sections.value.some(key => pending[key]))
+const paging = createNewsPaging({
+  viewport: () => scroll.value,
+  enabled: () => props.active && !selected.value && !preview.value?.pending
+    && !loading.value && sections.value.some(key => editions[key]?.more),
+  load: signal => void load('more', signal),
+})
+watch([view, query, selected, preview, () => props.active, () => props.refreshToken], paging.reset)
+// Roll over the labels even while reading or searching, without refetching.
+const now = ref(Date.now())
+const formatTime = computed(() => createNewsTimeFormatter(now.value, locale.value, t('panelText.news.yesterday')))
+watch(() => props.active, (active, _, onCleanup) => {
+  if (!active) return
+  let rollover: ReturnType<typeof setTimeout>
+  function syncDay() {
+    now.value = Date.now()
+    rollover = setTimeout(syncDay, nextNewsDay(now.value) - now.value)
   }
-  if (newsStore.scope === 'security') {
-    return [
-      ['latest', t('panelText.news.latest')],
-      ['announcement', t('panelText.news.announcements')],
-      ['report', t('panelText.news.reports')],
-      ['earnings', t('panelText.news.earnings')],
-      ['risk', t('panelText.news.risks')],
-      ['industry', t('panelText.news.industry')],
-    ]
-  }
-  return [
-    ['overview', t('panelText.news.overview')],
-    ['macro', t('panelText.news.macro')],
-    ['market', t('panelText.news.market')],
-    ['industry', t('panelText.news.industry')],
-    ['company', t('panelText.news.company')],
-    ['announcement', t('panelText.news.announcements')],
-    ['report', t('panelText.news.reports')],
-  ]
-})
-const activePreset = computed({
-  get() {
-    if (newsStore.scope === 'briefing') return newsStore.briefingPreset
-    if (newsStore.scope === 'security') return newsStore.securityPreset
-    return newsStore.marketPreset
-  },
-  set(value: string) {
-    if (newsStore.scope === 'briefing') newsStore.briefingPreset = value
-    else if (newsStore.scope === 'security') newsStore.securityPreset = value
-    else newsStore.marketPreset = value
-  },
-})
-const activeGroup = computed(() => watchlistStore.groups.find(group => group.id === props.activeGroupId)
-  ?? watchlistStore.groups[0])
-const quoteByCode = computed(() => new Map(props.quotes.map(item => [item.code.toUpperCase(), item])))
-const securityOptions = computed(() => (activeGroup.value?.codes ?? []).map((code) => {
-  const quote = quoteByCode.value.get(code.toUpperCase())
-  return { code, name: quote?.name && quote.name !== '---' ? quote.name : code }
-}))
-const groupChoices = computed(() => watchlistStore.groups.map(group => [group.id, group.name] as const))
-const securityChoices = computed(() => securityOptions.value.map(item => [item.code, item.name] as const))
-const selectedSecurity = computed(() => securityOptions.value.find(item => item.code === securityCode.value))
-const visibleItems = computed(() => [...(result.value?.items ?? []), ...(result.value?.outOfRangeItems ?? [])])
-const outOfRangeIds = computed(() => new Set(result.value?.outOfRangeItems.map(item => item.id) ?? []))
-
-// The chart shortcut uses the open security, even outside the current group.
-// Keep the ordinary news tab's scope, filters and selection independent.
-onMounted(() => {
-  if (props.security) void search()
-})
-onBeforeUnmount(() => {
-  requestId++
-  if (loading.value) emit('loading', false)
-})
-watch(securityOptions, (options) => {
-  if (!options.some(item => item.code === securityCode.value)) securityCode.value = options[0]?.code ?? ''
+  syncDay()
+  onCleanup(() => clearTimeout(rollover))
 }, { immediate: true })
-watch(() => [
-  newsStore.scope,
-  activePreset.value,
-  newsStore.timeRange,
-  newsStore.depth,
-  securityCode.value,
-], () => {
-  if (props.security) return
-  dirty.value = true
-  selectedItem.value = undefined
+const notice = computed(() => {
+  const issue = sections.value.find(key => errors[key] || (editions[key] && editions[key]?.status !== 'ok'))
+  if (!issue) return ''
+  if (errors[issue] === 'slowDown') return t('panelText.news.slowDown')
+  const edition = editions[issue]
+  if (!edition && !items.value.length) return t(`panelText.news.${errors[issue] || 'unavailable'}`)
+  if (!edition || edition.status === 'partial') return t('panelText.news.partial')
+  return t('panelText.news.stale', { time: formatTime.value(edition.checkedAt).detail })
 })
-watch(() => props.refreshToken, () => void search())
+const emptyLabel = computed(() => {
+  if (loading.value) return 'loading'
+  if (props.security) return 'noRelated'
+  return 'noMatches'
+})
 
-function setScope(scope: NewsScope) {
-  newsStore.scope = scope
-  showCustomQuery.value = false
-  showSecurityContext.value = scope === 'security'
-  selectedItem.value = undefined
+async function load(action: UpdateMode, signal?: AbortSignal) {
+  if (!props.active || selected.value || !watchlist.scope) return
+  const startedOn = view.value
+  const list = scroll.value
+  const before = list?.scrollTop ?? 0
+  // Two feeds may cover different time ranges. A second page can insert
+  // entries in the middle of the merged list, not only at its end.
+  const listTop = list?.getBoundingClientRect().top ?? 0
+  const anchor = list && before > 0
+    ? [...list.querySelectorAll<HTMLElement>('.news-row')].find(el => el.getBoundingClientRect().bottom > listTop)
+    : undefined
+  const y = anchor?.getBoundingClientRect().top
+  await Promise.all(sections.value.map(section => update(section, action, signal)))
+  await nextTick()
+  if (anchor?.isConnected && list && startedOn === view.value && list.scrollTop === before && y !== undefined && !selected.value) {
+    list.scrollTop += anchor.getBoundingClientRect().top - y
+  }
+}
+function toggleSearch() {
+  searching.value = !searching.value
+  query.value = ''
+  if (searching.value) void nextTick(() => searchInput.value?.focus())
+}
+function toggleReports(id: string) {
+  preview.value = undefined
+  if (!expanded.delete(id)) expanded.add(id)
   emit('activity')
 }
-
-function handleGroupChange(id: string) {
-  emit('groupChange', id)
+async function openStory(item: FeedStory, retry = false) {
   emit('activity')
-}
-
-async function search() {
-  selectedItem.value = undefined
-  showCustomQuery.value = false
-  showSecurityContext.value = false
-  const scope = props.security ? 'security' : newsStore.scope
-  const security = props.security ?? selectedSecurity.value
-  if (scope === 'security' && !security) {
-    result.value = undefined
-    errorMessage.value = t('panelText.news.emptyGroup')
+  if (!retry && preview.value?.id === item.id) return closePreview()
+  preview.value = undefined
+  newsStore.markRead(watchlist.scope, item.id)
+  initial.value = undefined
+  if (!timeline.value && !(searching.value && wireIds.value.has(item.id))) {
+    selected.value = item
     return
   }
-  const currentRequest = ++requestId
-  loading.value = true
-  emit('loading', true)
-  errorMessage.value = ''
-  emit('activity')
-  try {
-    const customQuery = query.value.trim()
-    const response = await fetchNews({
-      scope,
-      preset: props.security ? 'latest' : activePreset.value,
-      query: customQuery || undefined,
-      security: scope === 'security' ? security : undefined,
-      timeRange: newsStore.timeRange,
-      sort: 'newest',
-      depth: newsStore.depth,
-      types: ['news', 'announcement', 'report', 'external'],
-    })
-    if (currentRequest === requestId) {
-      result.value = response
-      lastQuery.value = customQuery
-      query.value = ''
-      dirty.value = false
-    }
-  } catch (error) {
-    if (currentRequest === requestId) errorMessage.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    if (currentRequest === requestId) {
-      loading.value = false
-      emit('loading', false)
-    }
+  const request = { id: item.id, pending: true }
+  preview.value = request
+  const article = await fetchNewsArticle(item.id)
+  if (preview.value !== request) return
+  const paragraphs = article ? compactDispatch(article) : articleRuns(item.summary)
+  if (article && !paragraphs) {
+    initial.value = article
+    selected.value = item
+    preview.value = undefined
+    return
   }
+  preview.value = { id: item.id, pending: false, source: article?.source, paragraphs, failed: !article }
+  await nextTick()
+  positionPreview('expand')
 }
-
-function openCustomQuery() {
-  showCustomQuery.value = !showCustomQuery.value
-  if (showCustomQuery.value) showSecurityContext.value = false
-  emit('activity')
+function positionPreview(action: 'expand' | 'collapse') {
+  const list = scroll.value
+  const row = list?.querySelector<HTMLElement>('.news-row.opened')
+  if (!row || !list?.offsetHeight) return
+  const bounds = row.getBoundingClientRect()
+  const area = list.getBoundingClientRect()
+  const scale = area.height / list.offsetHeight
+  const top = list.querySelector('.status')?.getBoundingClientRect().bottom ?? area.top + list.clientTop * scale
+  // After scrolling through a tall dispatch, keep its title in view on collapse.
+  // Leave the list alone if the user has already scrolled past the entire story.
+  if (action === 'collapse' && (bounds.top >= top || bounds.bottom <= top)) return
+  if (bounds.top < top || bounds.height > area.bottom - top) list.scrollTop += (bounds.top - top) / scale
+  else if (bounds.bottom > area.bottom) list.scrollTop += (bounds.bottom - area.bottom) / scale
 }
-
-function clearCustomQuery() {
-  query.value = ''
-  showCustomQuery.value = false
-  dirty.value = true
-  emit('activity')
+function closePreview() {
+  positionPreview('collapse')
+  preview.value = undefined
 }
-
-function applyCustomQuery() {
-  showCustomQuery.value = false
-  dirty.value = true
-  emit('activity')
-}
-
-function openItem(item: NewsItem) {
-  newsStore.markRead(item.id)
-  selectedItem.value = item
-  emit('activity')
-}
-
 function backToResults() {
-  if (!selectedItem.value) return false
-  selectedItem.value = undefined
+  if (preview.value) {
+    closePreview()
+    return true
+  }
+  if (!selected.value) return false
+  if (!reader.value?.closePicture()) selected.value = undefined
   emit('activity')
   return true
 }
-
 defineExpose({ backToResults })
 
-function formatTime(value?: string) {
-  if (!value) return t('panelText.news.unknownDate')
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat(locale.value, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date).replace('/', '-').replace(',', '')
-}
-
-function handleListPointerDown(event: PointerEvent) {
-  if (event.button !== 0 || (event.target as HTMLElement).closest('button,a,input,select')) return
-  const list = event.currentTarget as HTMLElement
-  listDrag = { pointerId: event.pointerId, startY: event.clientY, scrollTop: list.scrollTop, moved: false }
-  list.setPointerCapture(event.pointerId)
-}
-
-function handleListPointerMove(event: PointerEvent) {
-  if (!listDrag || listDrag.pointerId !== event.pointerId) return
-  const delta = event.clientY - listDrag.startY
-  if (!listDrag.moved && Math.abs(delta) < 4) return
-  listDrag.moved = true
-  ;(event.currentTarget as HTMLElement).scrollTop = listDrag.scrollTop - delta
-  event.preventDefault()
+watch(topics, (next) => {
+  if (!next.some(([key]) => key === topic.value)) topic.value = ''
+})
+// The channels share one scroller. Restore its position after the old rows
+// have been replaced, including on return from a search or a topic filter.
+watch(view, (current, previous) => {
+  preview.value = undefined
+  if (scroll.value && previous !== 'search') offsets.set(previous, scroll.value.scrollTop)
+  void nextTick(() => {
+    if (scroll.value && current === view.value) scroll.value.scrollTop = offsets.get(current) ?? 0
+  })
   emit('activity')
-}
-
-function handleListPointerEnd(event: PointerEvent) {
-  if (!listDrag || listDrag.pointerId !== event.pointerId) return
-  const list = event.currentTarget as HTMLElement
-  listDrag = undefined
-  if (list.hasPointerCapture(event.pointerId)) list.releasePointerCapture(event.pointerId)
-}
+})
+watch(query, () => {
+  preview.value = undefined
+  if (searching.value && scroll.value) scroll.value.scrollTop = 0
+  emit('activity')
+})
+watch(() => props.refreshToken, () => {
+  preview.value = undefined
+  void load('refresh')
+})
+watch([sections, () => props.active], () => load('auto'), { immediate: true })
+watch(() => selected.value ? reading.value : loading.value || !!preview.value?.pending, value => emit('loading', value), { immediate: true })
+const timer = setInterval(() => {
+  if (!loading.value && !preview.value && !searching.value && scroll.value?.scrollTop === 0) load('auto')
+}, 60000)
+onBeforeUnmount(() => {
+  paging.reset()
+  preview.value = undefined
+  clearInterval(timer)
+  emit('loading', false)
+})
 </script>
 
 <template>
-  <section class="news-panel">
-    <article
-      v-if="selectedItem"
-      class="news-detail"
-      @pointercancel="handleListPointerEnd"
-      @pointerdown="handleListPointerDown"
-      @pointermove="handleListPointerMove"
-      @pointerup="handleListPointerEnd"
-      @wheel.passive="emit('activity')"
+  <section
+    class="news-panel"
+    :lang="locale"
+    @wheel="emit('activity')"
+  >
+    <NewsReader
+      v-if="selected"
+      :key="selected.id"
+      ref="reader"
+      :active="active"
+      :format-time="formatTime"
+      :initial="initial"
+      :item="selected"
+      :refresh-token="refreshToken"
+      :security="security"
+      @back="backToResults"
+      @loading="reading = $event"
+    />
+    <div
+      v-show="!selected"
+      class="listing"
     >
-      <header class="filter-row detail-toolbar">
-        <button
-          v-if="!security"
-          class="back-button"
-          type="button"
-          @click.stop="backToResults"
-          @pointerdown.stop
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-          >
-            <path d="m14.5 5-7 7 7 7" />
-          </svg>
-          {{ t('panelText.news.back') }}
-        </button>
-        <span>{{ formatTime(selectedItem.publishedAt) }} · {{ selectedItem.source }}</span>
-      </header>
-      <h2>{{ selectedItem.title }}</h2>
-      <p class="detail-content">
-        {{ selectedItem.summary || t('panelText.news.noSummary') }}
-      </p>
-      <footer
-        v-if="selectedItem.url"
-        class="detail-actions"
-      >
-        <button
-          type="button"
-          @click.stop="openUrl(selectedItem.url)"
-          @pointerdown.stop
-        >
-          {{ t('panelText.news.original') }}
-        </button>
-      </footer>
-    </article>
-
-    <template v-else>
-      <div
+      <nav
         v-if="!security"
-        class="news-filters"
-        :lang="locale"
+        :aria-label="t('panelText.news.scope')"
+        class="news-toolbar"
       >
-        <div class="filter-row news-toolbar">
-          <nav
-            :aria-label="t('panelText.news.scope')"
-            class="scope-tabs"
-          >
-            <button
-              v-for="item in ([['market', t('panelText.news.wholeMarket')], ['briefing', t('panelText.news.briefing')], ['security', t('panelText.news.security')]] as const)"
-              :key="item[0]"
-              :class="{ active: newsStore.scope === item[0] }"
-              type="button"
-              @click.stop="setScope(item[0])"
-            >
-              {{ item[1] }}
-            </button>
-          </nav>
-          <div class="filter-controls">
-            <NewsFilterSelect
-              v-model="activePreset"
-              class="preset-select"
-              :label="t('panelText.news.topic')"
-              :options="presetOptions"
-            />
-            <NewsFilterSelect
-              v-model="newsStore.timeRange"
-              align-end
-              class="time-range-select"
-              :label="t('panelText.news.timeRange')"
-              :options="timeRangeOptions"
-            />
-            <NewsFilterSelect
-              v-model="newsStore.depth"
-              align-end
-              class="depth-select"
-              :label="t('panelText.news.depth')"
-              :options="depthOptions"
-            />
-            <button
-              :aria-label="loading ? t('panelText.news.searching') : t('panelText.news.search')"
-              class="search-button"
-              :class="{ 'has-query': query }"
-              :disabled="loading"
-              :title="query ? t('panelText.news.searchCustom', { query }) : t('panelText.news.searchHint')"
-              type="button"
-              @click.stop="search"
-              @contextmenu.prevent.stop="openCustomQuery"
-              @pointerdown.stop
-            >
-              <span v-if="loading">…</span>
-              <svg
-                v-else
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  cx="10.5"
-                  cy="10.5"
-                  r="5.5"
-                />
-                <path d="m15 15 4.5 4.5" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <form
-          v-if="showCustomQuery"
-          class="context-popover custom-query-popover"
-          @submit.prevent="applyCustomQuery"
-        >
+        <template v-if="searching">
+          <NewsBackButton @click.stop="toggleSearch" />
           <input
+            ref="searchInput"
             v-model="query"
-            autofocus
+            :aria-label="t('panelText.news.search')"
+            maxlength="80"
             :placeholder="t('panelText.news.queryPlaceholder')"
-            @input="dirty = true"
+            @keydown.esc.stop.prevent="toggleSearch"
             @pointerdown.stop
           >
           <button
             v-if="query"
-            :title="t('panelText.news.clearQuery')"
+            :aria-label="t('panelText.news.clearQuery')"
+            class="icon"
             type="button"
-            @click.stop="clearCustomQuery"
+            @click.stop="query = ''; searchInput?.focus()"
           >
-            ×
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+            ><path d="m4 4 8 8m0-8-8 8" /></svg>
           </button>
+        </template>
+        <template v-else>
           <button
-            class="apply-button"
-            type="submit"
+            v-for="key in tabs"
+            :key="key"
+            :aria-pressed="key === tab"
+            class="group-tab"
+            :class="{ active: key === tab }"
+            type="button"
+            @click.stop="tab = key"
           >
-            {{ t('panelText.news.apply') }}
+            {{ t(`panelText.news.${key}`) }}
           </button>
-        </form>
-
-        <div
-          v-else-if="newsStore.scope === 'security' && showSecurityContext"
-          class="context-popover security-context"
-        >
           <NewsFilterSelect
-            class="group-select"
-            :label="t('panelText.news.groups')"
-            :model-value="activeGroup?.id ?? ''"
-            :options="groupChoices"
-            @update:model-value="handleGroupChange"
-          />
-          <NewsFilterSelect
-            v-model="securityCode"
+            v-if="tab === 'headlines' && topics.length > 1"
+            v-model="topic"
             align-end
-            class="security-select"
-            :label="t('panelText.news.watchlist')"
-            :options="securityChoices"
-            @update:model-value="emit('activity')"
+            class="topics"
+            :label="t('panelText.news.allTopics')"
+            :options="topics"
           />
-        </div>
-      </div>
-
-      <div
-        v-if="result && !security"
-        class="news-stats"
-      >
-        <span v-if="dirty">{{ t('panelText.news.dirty') }}</span>
-        <span
-          v-else
-          class="result-summary"
-          :title="lastQuery ? t('panelText.news.query', { query: lastQuery }) : undefined"
-        >{{ t('panelText.news.resultCount', { count: visibleItems.length }) }} · {{ result?.meta.cached ? t('panelText.news.cached') : t('panelText.news.live') }}<template v-if="lastQuery"> · {{ t('panelText.news.query', { query: lastQuery }) }}</template></span>
-        <span v-if="outOfRangeIds.size">{{ t('panelText.news.outOfRangeCount', { count: outOfRangeIds.size }) }}</span>
-      </div>
-
-      <div
-        v-if="errorMessage"
-        class="news-status error"
-      >
-        {{ errorMessage }}<button
-          type="button"
-          @click.stop="search"
-        >
-          {{ t('panelText.common.retry') }}
-        </button>
-      </div>
-      <div
-        v-else-if="loading && !result"
-        class="news-status"
-      >
-        {{ t('panelText.news.retrieving') }}
-      </div>
-      <div
-        v-else-if="!result"
-        class="news-status"
-      >
-        {{ t('panelText.news.initial') }}
-      </div>
-      <div
-        v-else-if="!visibleItems.length"
-        class="news-status"
-      >
-        {{ t('panelText.news.empty') }}
-      </div>
-      <div
-        v-else
-        class="news-list"
-        @pointercancel="handleListPointerEnd"
-        @pointerdown="handleListPointerDown"
-        @pointermove="handleListPointerMove"
-        @pointerup="handleListPointerEnd"
-        @wheel.passive="emit('activity')"
-      >
-        <article
-          v-for="item in visibleItems"
-          :key="item.id"
-          class="news-item"
-          :class="{ read: newsStore.readIds.includes(item.id), expired: outOfRangeIds.has(item.id) }"
-        >
           <button
-            class="news-title"
+            :aria-label="t('panelText.news.search')"
+            class="icon search"
             type="button"
-            @click.stop="openItem(item)"
+            @click.stop="toggleSearch"
           >
-            <strong>{{ item.title }}</strong><span>{{ formatTime(item.publishedAt) }} · {{ item.source }}<em v-if="outOfRangeIds.has(item.id)"> · {{ t('panelText.news.outOfRange') }}</em></span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+            >
+              <circle
+                cx="7"
+                cy="7"
+                r="4.7"
+              /><path d="m10.5 10.5 3.6 3.6" />
+            </svg>
           </button>
-        </article>
+        </template>
+      </nav>
+      <div
+        ref="scroll"
+        :aria-busy="loading"
+        class="stories panel-scroll"
+        :class="{ security: !!security }"
+        tabindex="0"
+        @keydown="paging.keydown"
+        @scroll.passive="paging.scroll"
+        @wheel.passive="paging.wheel"
+      >
+        <div
+          v-if="notice"
+          class="status"
+          role="status"
+        >
+          <span>{{ notice }}</span>
+          <button
+            :disabled="loading"
+            type="button"
+            @click.stop="load('refresh')"
+          >
+            {{ t('panelText.common.retry') }}
+          </button>
+        </div>
+        <div
+          v-if="!items.length && !notice"
+          class="empty"
+          role="status"
+        >
+          {{ t(`panelText.news.${emptyLabel}`) }}
+        </div>
+        <NewsStory
+          v-for="({ item, count, nested }, index) in rows"
+          :key="item.id"
+          :count="count"
+          :expanded="expanded.has(item.id)"
+          :format-time="formatTime"
+          :item="item"
+          :lead="!index && !timeline && !searching"
+          :nested="nested"
+          :preview="preview?.id === item.id ? preview : undefined"
+          :read="ids.has(`${watchlist.scope}:${item.id}`)"
+          :security="!!security"
+          :timeline="timeline || nested"
+          @open="openStory(item)"
+          @retry="openStory(item, true)"
+          @toggle="toggleReports(item.id)"
+        />
       </div>
-    </template>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.news-panel {
-  position: relative;
+.news-panel,
+.listing {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
-  padding-top: 0;
-  overflow: hidden;
-  font-size: 9px;
+  color: var(--panel-ink);
 }
-.filter-row {
-  display: flex;
-  box-sizing: border-box;
-  width: 100%;
-  height: 26px;
-  min-height: 26px;
-  min-width: 0;
-  flex: none;
-  align-items: center;
-  gap: var(--tab-gap);
-  border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
-}
-.news-filters {
-  position: relative;
-  flex: none;
+.news-panel {
+  --news-rule: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 9%));
 }
 .news-toolbar {
-  height: auto;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: flex;
+  box-sizing: border-box;
+  height: 26px;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  border-bottom: var(--news-rule);
+}
+.topics,
+.group-tab + .search {
+  margin-left: auto;
+}
+.topics {
+  min-width: 0;
+  max-width: 44%;
+  color: var(--panel-muted);
+  font-size: 9px;
+}
+.topics :deep(.filter-trigger) {
+  background: transparent;
+  border-color: transparent;
+}
+.topics :deep(.filter-option) {
+  min-height: 21px;
   padding-block: 3px;
 }
-.filter-controls {
-  display: grid;
-  min-width: 0;
-  max-width: 246px;
-  flex: 1 1 162px;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 24px;
-  gap: var(--tab-gap);
-  margin-inline-start: auto;
-}
-.news-filters:lang(en) .filter-controls {
-  flex-basis: 246px;
-}
-@media (max-width: 430px) {
-  .news-filters:lang(en) .filter-controls {
-    max-width: none;
-  }
-}
-.scope-tabs {
-  display: flex;
-  flex: none;
-  gap: var(--tab-gap);
-}
-.security-context {
-  display: flex;
-  gap: var(--tab-gap);
-}
-.security-context .group-select {
-  flex: 0 0 82px;
-}
-.security-context .security-select {
-  flex: 1;
-}
-.scope-tabs button,
-.detail-toolbar .back-button,
-.filter-row button,
-.custom-query-popover button,
-.news-status button,
-.detail-actions button {
-  padding: 3px 5px;
+.icon,
+.stories button {
+  padding: 0;
   border: 0;
-  border-radius: 7px;
-  background: rgb(var(--panel-tint-rgb) / 8%);
-  color: var(--panel-secondary);
+  background: transparent;
+  color: inherit;
   cursor: pointer;
   font: inherit;
 }
-.scope-tabs button.active {
-  background: var(--panel-selected);
-  color: var(--panel-on-selected);
-  font-weight: 650;
+button:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--panel-muted);
 }
-.scope-tabs button {
-  box-sizing: border-box;
-  height: 19px;
-  flex: none;
-  padding: 4px 7px;
-  background: transparent;
-  color: var(--panel-muted);
-  font-size: 10px;
-  line-height: 1.1;
-}
-.detail-toolbar .back-button {
-  display: flex;
-  box-sizing: border-box;
-  height: 19px;
-  flex: none;
-  align-items: center;
-  gap: 1px;
-  padding: 4px 7px;
-  background: var(--panel-selected);
-  color: var(--panel-on-selected);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1.1;
-}
-.filter-row .search-button {
-  position: relative;
+.icon {
   display: grid;
-  box-sizing: border-box;
-  width: 24px;
+  width: 21px;
   height: 19px;
   flex: none;
+  border-radius: 5px;
   place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: var(--panel-selected);
-  color: var(--panel-on-selected);
-  font: inherit;
-  font-size: 9px;
 }
-.filter-row .search-button svg {
+.icon svg {
   width: 13px;
   height: 13px;
   fill: none;
   stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-.filter-row .search-button.has-query::after {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--panel-indicator);
-  content: '';
-}
-.filter-row .search-button:disabled {
-  opacity: 0.4;
-}
-.custom-query-popover {
-  display: flex;
-  gap: var(--tab-gap);
-}
-.context-popover {
-  position: absolute;
-  z-index: 4;
-  top: calc(100% + 3px);
-  right: 0;
-  left: 0;
-  box-sizing: border-box;
-  min-width: 0;
-  padding: 4px;
-  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 12%));
-  border-radius: 8px;
-  background: rgb(var(--panel-base-rgb) / 98%);
-  box-shadow: 0 3px 10px rgb(var(--panel-tint-rgb) / 14%);
-}
-.custom-query-popover input {
-  min-width: 0;
-  height: 19px;
-  flex: 1;
-  box-sizing: border-box;
-  padding: 2px 5px;
-  border: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 12%));
-  border-radius: 7px;
-  outline: none;
-  background: rgb(var(--panel-card-rgb) / 65%);
-  color: var(--panel-ink);
-  font: inherit;
-}
-.custom-query-popover button {
-  min-width: 25px;
-  height: 19px;
-  flex: none;
-  padding: 0 5px;
-}
-.custom-query-popover .apply-button {
-  background: var(--panel-selected);
-  color: var(--panel-on-selected);
-}
-.news-stats {
-  display: flex;
-  min-height: 16px;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--panel-quiet);
-  font-size: 8px;
-}
-.result-summary {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.news-list {
-  min-height: 0;
-  flex: 1;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
-  touch-action: pan-y;
-}
-.news-list::-webkit-scrollbar {
-  display: none;
-}
-.news-item {
-  padding: 3px 4px;
-  border-bottom: 1px solid var(--panel-divider, rgb(var(--panel-tint-rgb) / 8%));
-  background: rgb(var(--panel-card-rgb) / 30%);
-}
-.news-item.expired {
-  border-left: 2px solid rgb(var(--panel-caution-rgb) / 55%);
-  background: rgb(var(--panel-read-rgb) / 42%);
-}
-.news-item:first-child {
-  border-radius: 6px 6px 0 0;
-}
-.news-item.read {
-  opacity: 0.62;
-}
-.news-title {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--panel-ink);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-}
-.news-title strong {
-  overflow: hidden;
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.news-title span {
-  color: var(--panel-quiet);
-  font-size: 7.5px;
-  line-height: 1.2;
-}
-.news-title em {
-  color: var(--panel-caution);
-  font-style: normal;
-  font-weight: 600;
-}
-.news-detail {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  box-sizing: border-box;
-  flex-direction: column;
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  background: rgb(var(--panel-card-rgb) / 24%);
-  scrollbar-width: none;
-  touch-action: pan-y;
-}
-.news-detail::-webkit-scrollbar {
-  display: none;
-}
-.detail-toolbar {
-  justify-content: space-between;
-  color: var(--panel-quiet);
-  font-size: 7.5px;
-}
-.detail-toolbar span {
-  min-width: 0;
-  overflow: hidden;
-  padding-right: 4px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.back-button svg {
-  width: 11px;
-  height: 11px;
-  fill: none;
-  stroke: currentcolor;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 2;
 }
-.news-detail h2 {
-  margin: 6px 5px 3px;
-  color: var(--panel-ink);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.4;
+.icon:hover,
+.topics :deep(.filter-trigger:hover) {
+  background: rgb(var(--panel-tint-rgb) / 7%);
 }
-.detail-content {
-  margin: 2px 5px 6px;
-  color: var(--panel-secondary);
-  font-size: 9.5px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.news-detail h2,
-.news-detail .detail-content {
-  width: min(calc(100% - 10px), 560px);
-  margin-inline: auto;
-}
-.detail-actions {
-  display: flex;
-  flex: none;
-  justify-content: flex-end;
-  padding: 3px 4px 5px;
-}
-.detail-actions button {
-  background: var(--panel-selected);
-  color: var(--panel-on-selected);
-  font-size: 8.5px;
-}
-.news-status {
-  display: flex;
-  min-height: 0;
+.news-toolbar input {
+  min-width: 0;
   flex: 1;
+  box-sizing: border-box;
+  height: 19px;
+  background: rgb(var(--panel-card-rgb) / 65%);
+  color: var(--panel-ink);
+  border: 1px solid rgb(var(--panel-tint-rgb) / 20%);
+  border-radius: 5px;
+  padding: 0 5px;
+  outline: none;
+  font: inherit;
+  font-size: 10px;
+}
+.news-toolbar input:focus {
+  border-color: rgb(var(--panel-tint-rgb) / 42%);
+}
+.stories {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden scroll;
+  overscroll-behavior: contain;
+  font-size: 9px;
+}
+.stories.security {
+  border-top: var(--news-rule);
+}
+.status,
+.empty {
+  display: flex;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 4px;
   color: var(--panel-muted);
+  line-height: 1.4;
   text-align: center;
 }
-.news-status.error {
-  color: var(--panel-error);
+.empty,
+.status:only-child {
+  min-height: 100%;
+}
+.status:not(:only-child) {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--panel-surface);
+  border-bottom: var(--news-rule);
+}
+.status button {
+  flex: none;
+  color: var(--panel-ink);
+  text-decoration: underline;
 }
 </style>

@@ -1,45 +1,39 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import type { NewsDepth, NewsScope, NewsSort, NewsTimeRange } from '@/news/newsService'
+import type { NewsArticle } from '@/news/newsService'
 
-const MAX_LOCAL_IDS = 500
-function uniqueTail(values: readonly string[], limit: number) {
-  return [...new Set(values.filter(Boolean))].slice(-limit)
+import { requestGateway } from '@/market/gatewayRequest'
+import { createFeedSession } from '@/news/feedSession'
+import { articleUrl, validArticle } from '@/news/newsService'
+
+export async function fetchNewsArticle(id: string) {
+  if (!articleUrl(id)) return
+  try {
+    const response = await requestGateway<NewsArticle>(`/v1/news/article?id=${id}`)
+    if (validArticle(response)) return response
+  } catch { /* Readers retain the publisher's summary and link. */ }
 }
 
+const MAX_LOCAL_IDS = 500
+
 export const useNewsStore = defineStore('news', () => {
-  const scope = ref<NewsScope>('market')
-  const marketPreset = ref('overview')
-  const briefingPreset = ref('auto')
-  const securityPreset = ref('latest')
-  const timeRange = ref<NewsTimeRange>('1d')
-  const sort = ref<NewsSort>('default')
-  const depth = ref<NewsDepth>('standard')
   const readIds = ref<string[]>([])
+  let session: ReturnType<typeof createFeedSession> | undefined
+
+  function getFeed(scope: string) {
+    if (!session || session.scope !== scope) session = createFeedSession(scope, requestGateway)
+    return session
+  }
 
   function init() {
-    if (!['market', 'briefing', 'security'].includes(scope.value)) scope.value = 'market'
-    if (!['1d', '3d', '7d', 'all'].includes(timeRange.value)) timeRange.value = '1d'
-    sort.value = 'newest'
-    if (!['standard', 'extended'].includes(depth.value)) depth.value = 'standard'
-    readIds.value = uniqueTail(readIds.value, MAX_LOCAL_IDS)
+    readIds.value = [...new Set(readIds.value.filter(id => typeof id === 'string'))].slice(-MAX_LOCAL_IDS)
   }
 
-  function markRead(id: string) {
-    readIds.value = uniqueTail([...readIds.value, id], MAX_LOCAL_IDS)
+  function markRead(scope: string, id: string) {
+    const key = `${scope}:${id}`
+    readIds.value = [...readIds.value.filter(item => item !== key), key].slice(-MAX_LOCAL_IDS)
   }
 
-  return {
-    scope,
-    marketPreset,
-    briefingPreset,
-    securityPreset,
-    timeRange,
-    sort,
-    depth,
-    readIds,
-    init,
-    markRead,
-  }
+  return { readIds, init, markRead, getFeed }
 })

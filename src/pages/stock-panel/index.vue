@@ -1404,14 +1404,12 @@ function buildKlineChart(klines: StockKline[]) {
         {{ monitor.notice }}
       </div>
       <NewsPanel
-        :key="watchlistStore.scope"
+        :key="[watchlistStore.scope, detailNews && selectedQuote?.code].join(':')"
         ref="newsPanel"
-        :active-group-id="activeGroupId"
-        :quotes="quotes"
+        :active="panelLifecycle === 'active'"
         :refresh-token="newsRefreshToken"
         :security="detailNews && selectedQuote ? { code: selectedQuote.code, name: selectedQuote.name } : undefined"
         @activity="resetIdleFade"
-        @group-change="selectGroup"
         @loading="newsLoading = $event"
       />
     </section>
