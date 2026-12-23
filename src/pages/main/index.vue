@@ -16,7 +16,7 @@ import { closeStockPanel, hidePetAndClosePanel, toggleStockPanel } from '@/compo
 import { useTauriListen } from '@/composables/useTauriListen'
 import { useTray } from '@/composables/useTray'
 import { LISTEN_KEY } from '@/constants'
-import { shouldSignal } from '@/market/monitor'
+import { hasUnreadSignal, shouldSignal } from '@/market/monitor'
 import { setAlwaysOnTop, setTaskbarVisibility, showWindow } from '@/plugins/window'
 import { installWindowRecovery, logWindowError, recoveringWindows } from '@/plugins/windowRecovery'
 import { useCatStore } from '@/stores/cat'
@@ -66,7 +66,7 @@ useAppShortcuts(() => {
   kurocatScene.value?.stopMonitorAlert()
 })
 const monitor = useMonitor(() => catStore.window.visible && !discreet.value, true)
-const hasSignal = computed(() => !discreet.value && monitor.unread && !monitor.head?.quiet)
+const hasSignal = computed(() => !discreet.value && hasUnreadSignal(monitor.head))
 function playMonitorAlert() {
   if (discreet.value || hoverHidden.value || fullscreenHidden.value || !catStore.window.visible) return false
   return kurocatScene.value?.playMonitorAlert() ?? false

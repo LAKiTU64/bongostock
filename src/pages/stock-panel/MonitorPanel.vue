@@ -5,7 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { MonitorView } from '@/composables/useMonitor'
 import type { Alert, MonitorFilter } from '@/market/monitor'
 
-import { alertQuote, alertReasons, alertsByDay, exchangeStamp, groupAlerts, priceText, signedPercent } from '@/market/monitor'
+import { alertEpisodes, alertQuote, alertReasons, alertsByDay, episodeTime, exchangeStamp, groupAlerts, priceText, signedPercent } from '@/market/monitor'
 
 import NewsFilterSelect from './NewsFilterSelect.vue'
 
@@ -44,23 +44,42 @@ const expanded = ref('')
 const feed = ref<HTMLElement>()
 const batchSize = 30
 const limit = ref(batchSize)
-const groups = computed(() => groupAlerts(days.value.get(day.value) ?? [], filter.value)
-  .map(({ latest, records }) => {
-    const count = records.length
+const expandedEpisode = ref<number>()
+const detailLimit = ref(batchSize)
+const histories = computed(() => groupAlerts(days.value.get(day.value) ?? [], filter.value)
+  .map(group => ({ ...group, episodes: alertEpisodes(group.records, filter.value) })))
+const hasIntervals = computed(() => histories.value.some(g => g.episodes.length < g.records.length))
+const groups = computed(() => histories.value
+  .map(({ latest, records, episodes }) => {
+    const count = episodes.length
     const open = count > 1 && expanded.value === latest.code
+    const firstId = episodes[0]!.first.id
+    const entries = count > 1 ? count : records.length
     return {
       latest,
       count,
+      grouped: count < records.length,
       open,
-      toggleAttrs: count > 1
+      toggleAttrs: entries > 1
         ? {
             'type': 'button',
-            'aria-expanded': open,
-            'aria-label': zh.value ? `${latest.name}，${count} 次提醒` : `${latest.name}, ${count} alerts`,
-            'onClick': () => toggle(latest.code),
+            'aria-expanded': count > 1 ? open : expandedEpisode.value === firstId,
+            'aria-label': zh.value ? `${latest.name}，${entries} 条记录` : `${latest.name}, ${entries} entries`,
+            'onClick': () => count > 1 ? toggle(latest.code, firstId) : toggleEpisode(firstId),
           }
         : undefined,
-      visible: records.slice(0, open ? limit.value : 1),
+      visible: episodes.slice(0, open ? limit.value : 1).map((row) => {
+        const folded = row.records.length > 1
+        const show = folded && expandedEpisode.value === row.first.id
+        return {
+          ...row,
+          folded,
+          show,
+          // A follow-up within the same minute must not hide a range exit.
+          lead: row.first.breakout ? row.first : row.latest,
+          details: !folded ? row.records : show ? row.records.slice(0, detailLimit.value) : [],
+        }
+      }),
       fresh: records.some(r => r.id > (cursor.value ?? r.id)),
       quote: alertQuote(latest, props.monitor.byCode.get(latest.code)),
     }
@@ -68,6 +87,7 @@ const groups = computed(() => groupAlerts(days.value.get(day.value) ?? [], filte
 
 watch([filter, day], () => {
   expanded.value = ''
+  expandedEpisode.value = undefined
   if (feed.value) feed.value.scrollTop = 0
 })
 watch(() => props.active, () => {
@@ -83,8 +103,18 @@ watch(() => [props.active, props.monitor.data?.seq, filter.value, day.value, lat
   cleanup(() => clearTimeout(timer))
 }, { immediate: true })
 
-async function toggle(code: string) {
+async function toggleEpisode(id: number) {
+  expandedEpisode.value = expandedEpisode.value === id ? undefined : id
+  detailLimit.value = batchSize
+  if (expandedEpisode.value === undefined) return
+  await nextTick()
+  const first = feed.value?.querySelector('.summary[aria-expanded="true"] + .record')
+  first?.scrollIntoView({ block: 'nearest' })
+}
+
+async function toggle(code: string, firstId: number) {
   expanded.value = expanded.value === code ? '' : code
+  if (!expanded.value || expandedEpisode.value !== firstId) expandedEpisode.value = undefined
   limit.value = batchSize
   if (!expanded.value) return
   await nextTick()
@@ -133,9 +163,10 @@ async function toggle(code: string) {
       v-if="groups.length"
       ref="feed"
       class="feed panel-scroll"
+      :class="{ 'has-intervals': hasIntervals }"
     >
       <article
-        v-for="{ latest, count, open, toggleAttrs, visible, fresh, quote } in groups"
+        v-for="{ latest, count, grouped, open, toggleAttrs, visible, fresh, quote } in groups"
         :key="latest.code"
         :class="{ expanded: open, fresh }"
       >
@@ -153,10 +184,10 @@ async function toggle(code: string) {
             class="headline-action"
           >
             <span
-              v-if="toggleAttrs"
+              v-if="count > 1"
               class="count"
             >
-              {{ zh ? `${count}次` : `×${count}` }}
+              {{ zh ? count + (grouped ? '条' : '次') : `×${count}` }}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 12 12"
@@ -170,24 +201,67 @@ async function toggle(code: string) {
           </component>
         </div>
         <div class="records">
-          <button
-            v-for="e in visible"
-            :key="e.id"
-            class="record"
-            type="button"
-            @click="$emit('detail', e)"
+          <template
+            v-for="row in visible"
+            :key="row.first.id"
           >
-            <time>{{ exchangeStamp(e.at, true).slice(11) }}</time>
-            <span class="reasons">
+            <button
+              v-if="row.folded"
+              :aria-expanded="row.show"
+              class="record summary"
+              type="button"
+              @click="toggleEpisode(row.first.id)"
+            >
+              <time>{{ episodeTime(row) }}</time>
               <span
-                v-for="text in alertReasons(e, zh)"
-                :key="text"
-                class="reason"
-                :class="e.direction > 0 ? 'rise' : 'fall'"
-              >{{ text }}</span>
-            </span>
-            <span class="trigger-price">{{ zh ? '触发价' : 'Trigger' }} <b>{{ priceText(e.price) }}</b></span>
-          </button>
+                v-if="row.kind === 'range'"
+                class="range-label"
+              >{{ zh ? '剧烈震荡' : 'High volatility' }}</span>
+              <span
+                v-else
+                class="reasons"
+                :class="row.lead.direction > 0 ? 'rise' : 'fall'"
+              >{{ alertReasons(row.lead, zh)[0] }}</span>
+              <span class="count">
+                <span
+                  v-if="row.kind === 'move'"
+                  class="trigger-price"
+                >{{ zh ? '触发价' : 'Trigger' }} <b>{{ priceText(row.lead.price) }}</b></span>
+                {{ zh ? `${row.records.length}次` : `×${row.records.length}` }}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 12 12"
+                ><path d="m2.5 4.5 3.5 3.5 3.5-3.5" /></svg>
+              </span>
+            </button>
+            <button
+              v-for="e in row.details"
+              :key="e.id"
+              class="record"
+              :class="{ nested: row.folded }"
+              type="button"
+              @click="$emit('detail', e)"
+            >
+              <time>{{ exchangeStamp(e.at, true).slice(11) }}</time>
+              <span class="reasons">
+                <span
+                  v-for="text in alertReasons(e, zh)"
+                  :key="text"
+                  class="reason"
+                  :class="e.direction > 0 ? 'rise' : 'fall'"
+                >{{ text }}</span>
+              </span>
+              <span class="trigger-price">{{ zh ? '触发价' : 'Trigger' }} <b>{{ priceText(e.price) }}</b></span>
+            </button>
+            <button
+              v-if="row.show && row.records.length > detailLimit"
+              class="more"
+              type="button"
+              @click="detailLimit += batchSize"
+            >
+              {{ zh ? '更多明细' : 'More details' }}
+            </button>
+          </template>
           <button
             v-if="open && count > limit"
             class="more"
@@ -344,10 +418,11 @@ article:last-child {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.expanded .count svg {
+[aria-expanded='true'] > .count svg {
   transform: rotate(180deg);
 }
-.headline-action:hover .count {
+.headline-action:hover .count,
+.summary:hover .count {
   color: var(--panel-ink);
 }
 .price,
@@ -379,7 +454,7 @@ time,
 .feed .record {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: var(--time-width, 42px) minmax(0, 1fr) auto;
   gap: 5px;
   align-items: baseline;
   width: 100%;
@@ -390,6 +465,25 @@ time,
 }
 .record + .record {
   margin-top: 2px;
+}
+.has-intervals {
+  --time-width: 59px;
+}
+.feed .summary {
+  min-height: 20px;
+}
+.summary .count {
+  padding: 0;
+}
+.summary .trigger-price {
+  margin-right: 6px;
+}
+.range-label {
+  font-weight: 550;
+}
+.nested time {
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
 }
 .reasons {
   display: grid;
