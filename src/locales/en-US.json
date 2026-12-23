@@ -410,6 +410,8 @@
       "slowDown": "Please wait a moment before retrying",
       "loadingArticle": "Loading article…",
       "summaryOnly": "Summary only",
+      "articleNetwork": "Connection failed",
+      "notInFeed": "No longer in the latest feed",
       "noArticle": "Article unavailable"
     }
   }

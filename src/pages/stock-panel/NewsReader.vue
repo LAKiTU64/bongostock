@@ -3,18 +3,18 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { ArticleBlock, FeedStory, NewsArticle, NewsImage, NewsSecurityContext, NewsTimeFormatter } from '@/news/newsService'
+import type { ArticleBlock, ArticleIssue, ArticleReader, FeedStory, NewsArticle, NewsImage, NewsSecurityContext, NewsTimeFormatter } from '@/news/newsService'
 
 import { requestGateway } from '@/market/gatewayRequest'
 import { articleRuns, articleUrl, mentionsSecurity, newsImage } from '@/news/newsService'
-import { fetchNewsArticle } from '@/stores/news'
 
 import NewsBackButton from './NewsBackButton.vue'
 
-const props = defineProps<{ item: FeedStory, initial?: NewsArticle, security?: NewsSecurityContext, refreshToken: number, active: boolean, formatTime: NewsTimeFormatter }>()
+const props = defineProps<{ item: FeedStory, read: ArticleReader, initial?: NewsArticle, security?: NewsSecurityContext, refreshToken: number, active: boolean, formatTime: NewsTimeFormatter }>()
 const emit = defineEmits<{ back: [], loading: [value: boolean] }>()
 const { t } = useI18n()
 const article = ref<NewsArticle | undefined>(props.initial)
+const issue = ref<ArticleIssue>()
 const fetching = ref(false)
 const picture = ref('')
 const zoom = ref<HTMLElement>()
@@ -36,11 +36,13 @@ const relevant = computed(() => {
 })
 let version = 0
 async function load() {
+  if (fetching.value) return
   const pending = ++version
   fetching.value = true
   emit('loading', true)
-  const data = await fetchNewsArticle(props.item.id)
+  const { article: data, issue: failure } = await props.read(() => pending === version)
   if (pending !== version) return
+  issue.value = failure
   if (data) {
     images.value = {}
     article.value = data
@@ -225,8 +227,8 @@ defineExpose({ closePicture })
         role="status"
       >
         <span v-if="fetching">{{ t('panelText.news.loadingArticle') }}</span>
-        <template v-else>
-          {{ t(item.summary ? 'panelText.news.summaryOnly' : 'panelText.news.noArticle') }}
+        <template v-else-if="issue">
+          <span v-if="item.summary">{{ t('panelText.news.summaryOnly') }} · </span>{{ t(`panelText.news.${issue}`) }}
           <button
             type="button"
             @click.stop="load"

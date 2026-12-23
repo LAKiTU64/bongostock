@@ -1,19 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import type { NewsArticle } from '@/news/newsService'
-
 import { requestGateway } from '@/market/gatewayRequest'
 import { createFeedSession } from '@/news/feedSession'
-import { articleUrl, validArticle } from '@/news/newsService'
-
-export async function fetchNewsArticle(id: string) {
-  if (!articleUrl(id)) return
-  try {
-    const response = await requestGateway<NewsArticle>(`/v1/news/article?id=${id}`)
-    if (validArticle(response)) return response
-  } catch { /* Readers retain the publisher's summary and link. */ }
-}
 
 const MAX_LOCAL_IDS = 500
 

@@ -104,12 +104,13 @@ const title = computed(() => {
       class="credit"
     >
       <button
-        v-if="preview?.failed"
+        v-if="preview?.issue"
         class="retry"
         type="button"
         @click.stop="emit('retry')"
       >
-        {{ t(item.summary ? 'panelText.news.summaryOnly' : 'panelText.news.noArticle') }} · {{ t('panelText.common.retry') }}
+        <span v-if="item.summary">{{ t('panelText.news.summaryOnly') }} ·&nbsp;</span>
+        {{ t(`panelText.news.${preview.issue}`) }} · {{ t('panelText.common.retry') }}
       </button>
       <button
         :aria-label="t('panelText.news.original')"

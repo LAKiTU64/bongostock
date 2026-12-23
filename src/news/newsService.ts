@@ -34,12 +34,16 @@ export interface NewsArticle {
   blocks: ArticleBlock[]
 }
 
+export type ArticleIssue = 'articleNetwork' | 'notInFeed' | 'noArticle' | 'slowDown' | 'auth' | 'updateGateway'
+export type ArticleResult = { article: NewsArticle, issue?: never } | { article?: never, issue: ArticleIssue }
+export type ArticleReader = (current: () => boolean) => Promise<ArticleResult>
+
 export interface DispatchPreview {
   id: string
   pending: boolean
   source?: string
   paragraphs?: ReturnType<typeof articleRuns>
-  failed?: boolean
+  issue?: ArticleIssue
 }
 
 export interface NewsImage {
@@ -203,7 +207,8 @@ export function newsImage(data: NewsImage): string {
   return `data:${data.mime};base64,${data.base64}`
 }
 
-export function validArticle(data: NewsArticle) {
+export function validArticle(raw: unknown): raw is NewsArticle {
+  const data = raw as NewsArticle | undefined
   return !!data && typeof data.source === 'string' && Array.isArray(data.blocks) && data.blocks.length > 0
     && data.blocks.every((block) => {
       if (!block) return false
@@ -215,7 +220,8 @@ export function validArticle(data: NewsArticle) {
     })
 }
 
-export function validEdition(value: NewsEdition | undefined, securityCode?: string): value is NewsEdition {
+export function validEdition(raw: unknown, securityCode?: string): raw is NewsEdition {
+  const value = raw as NewsEdition | undefined
   return !!value && Array.isArray(value.items) && value.items.length <= 400
     && (value.items.length > 0 || (!!securityCode && !value.more))
     && typeof value.checkedAt === 'string' && Number.isFinite(Date.parse(value.checkedAt)) && typeof value.more === 'string'

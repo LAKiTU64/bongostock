@@ -4,7 +4,7 @@ import test from 'node:test'
 
 import type { FeedStory, NewsEdition } from '../src/news/newsService'
 
-import { GatewayError } from '../src/market/gatewayTransport'
+import { decodeGatewayResponse, GatewayError } from '../src/market/gatewayTransport'
 import { createFeedSession } from '../src/news/feedSession'
 import { articleRuns, articleUrl, compactDispatch, createNewsTimeFormatter, groupReports, mentionsSecurity, newsImage, nextNewsDay, paragraphs, searchableStories, validArticle, validEdition } from '../src/news/newsService'
 import { createNewsPaging } from '../src/news/scrollPaging'
@@ -174,6 +174,128 @@ test('reader never accepts arbitrary URLs, HTML blocks or a non-raster data URI'
   assert.equal(validEdition({ ...edition, items: [{ ...story, publishedAt: 'bad' }] }), false)
   assert.equal(validEdition({ ...edition, items: [{ ...story, publishedAt: 2026 as never }] }), false)
   assert.equal(validEdition({ ...edition, items: [] }), false)
+})
+
+const articlePath = `/v1/news/article?id=${story.id}`
+const article = { source: story.source, blocks: [{ kind: 'paragraph', text: '正文内容' }] }
+const missing = () => decodeGatewayResponse({ status: 404, body: '{"error":"请先刷新资讯列表"}' })
+
+test('a gateway restart refills only the originating feed and retries the story without replacing the visible page', async () => {
+  for (const [section, path] of [
+    ['headlines', '/v1/news/feed?section=headlines'],
+    ['wire', '/v1/news/feed?section=wire'],
+    ['security:SZ301047', '/v1/news/security?code=SZ301047'],
+  ] as const) {
+    const paths: string[] = []
+    let ready = false
+    const session = createFeedSession('user', async (url) => {
+      paths.push(url)
+      if (url === articlePath) return ready ? article : missing()
+      ready = true
+      return paths.length === 1 ? edition : { ...edition, more: '3' }
+    }, () => Date.parse(edition.checkedAt))
+    await session.update(section, 'auto')
+    const visible = session.editions[section]
+    ready = false
+    assert.deepEqual(await session.readArticle(section, story.id, () => true), { article })
+    assert.deepEqual(paths, [path, articlePath, path, articlePath])
+    await session.update(section, 'auto')
+    assert.equal(session.editions[section], visible)
+    assert.equal(visible?.more, '2')
+    assert.equal(session.errors[section], '')
+    assert.deepEqual(await session.readArticle(section, story.id, () => true), { article })
+    assert.deepEqual(paths.slice(4), [articlePath])
+  }
+})
+
+test('a repeated miss stops after one retry and only a complete feed can confirm absence', async () => {
+  const other = { ...story, id: '202601010000000002' }
+  for (const status of ['ok', 'stale', 'partial'] as const) {
+    const paths: string[] = []
+    const session = createFeedSession('user', async (path) => {
+      paths.push(path)
+      if (path === articlePath) return missing()
+      return { ...edition, status, items: [other] }
+    })
+    const result = await session.readArticle('headlines', story.id, () => true)
+    assert.equal(result.issue, status === 'ok' ? 'notInFeed' : 'noArticle')
+    assert.deepEqual(paths, [articlePath, '/v1/news/feed?section=headlines', articlePath])
+    assert.equal(session.editions.headlines, undefined)
+  }
+})
+
+test('unrelated errors and malformed bodies never trigger list refreshes', async () => {
+  for (const [error, issue] of [
+    [new GatewayError('正文不存在', 404), 'noArticle'],
+    [new GatewayError('请先刷新资讯列表', 502), 'noArticle'],
+    [new GatewayError('稍后再试', 429), 'slowDown'],
+    [new GatewayError('未授权', 401), 'auth'],
+    [new GatewayError('禁止访问', 403), 'auth'],
+    [new GatewayError('方法不支持', 405), 'updateGateway'],
+    ['外接行情连接失败：超时', 'articleNetwork'],
+    [new Error('读取外接行情响应失败：连接已断开'), 'articleNetwork'],
+    ['外接行情响应过大，已拒绝读取', 'noArticle'],
+    [undefined, 'noArticle'],
+  ] as const) {
+    const paths: string[] = []
+    const session = createFeedSession('user', async (path) => {
+      paths.push(path)
+      if (error) throw error
+      return { ...article, blocks: [] }
+    })
+    assert.deepEqual(await session.readArticle('wire', story.id, () => true), { issue })
+    assert.deepEqual(paths, [articlePath])
+  }
+})
+
+test('failed recovery never retries the body with an invalid feed or updates the visible list error', async () => {
+  for (const limited of [true, false]) {
+    const paths: string[] = []
+    const session = createFeedSession('user', async (path) => {
+      paths.push(path)
+      if (path === articlePath) return missing()
+      if (limited) throw new GatewayError('操作频繁', 429)
+      return edition // SZ301047, not the requested symbol
+    })
+    const result = await session.readArticle('security:SH600000', story.id, () => true)
+    assert.equal(result.issue, limited ? 'slowDown' : 'noArticle')
+    assert.deepEqual(paths, [articlePath, '/v1/news/security?code=SH600000'])
+    assert.deepEqual(session.errors, {})
+  }
+})
+
+test('closing the reader cancels follow-up requests at either recovery boundary', async () => {
+  for (const stopAfter of [0, 1, 2]) {
+    let calls = 0
+    const session = createFeedSession('user', async (path) => {
+      calls++
+      return path === articlePath ? missing() : edition
+    })
+    await session.readArticle('wire', story.id, () => calls < stopAfter)
+    assert.equal(calls, stopAfter)
+  }
+})
+
+test('concurrent readers share only in-flight requests and do not bypass scope or route checks', async () => {
+  const paths: string[] = []
+  let ready = false
+  const fetcher = async (path: string) => {
+    paths.push(path)
+    if (path.startsWith('/v1/news/article')) return ready ? article : missing()
+    ready = true
+    return edition
+  }
+  const session = createFeedSession('user', fetcher)
+  await createFeedSession('', fetcher).readArticle('wire', story.id, () => true)
+  await session.readArticle('wire', 'invalid', () => true)
+  await session.readArticle('security:invalid', story.id, () => true)
+  assert.deepEqual(paths, [])
+  const ids = [story.id, story.id, '202601010000000002']
+  const results = await Promise.all(ids.map(id => session.readArticle('wire', id, () => true)))
+  assert.deepEqual(results, ids.map(() => ({ article })))
+  assert.equal(paths.filter(path => path === '/v1/news/feed?section=wire').length, 1)
+  assert.equal(paths.filter(path => path === articlePath).length, 2)
+  assert.equal(paths.length, 5)
 })
 
 test('each channel coalesces requests, remembers its own TTL and never sends local filters', async () => {

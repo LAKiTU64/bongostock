@@ -4,12 +4,12 @@ import { useI18n } from 'vue-i18n'
 
 import type { AnalysisKind } from '@/market/stockAnalysis'
 import type { UpdateMode } from '@/news/feedSession'
-import type { DispatchPreview, FeedStory, HeadlineTopic, NewsArticle, NewsSection, NewsSecurityContext } from '@/news/newsService'
+import type { ArticleReader, DispatchPreview, FeedStory, HeadlineTopic, NewsArticle, NewsSection, NewsSecurityContext } from '@/news/newsService'
 
 import { canAnalyze } from '@/market/stockAnalysis'
 import { articleRuns, compactDispatch, createNewsTimeFormatter, groupReports, headlineTopics, nextNewsDay, searchableStories } from '@/news/newsService'
 import { createNewsPaging } from '@/news/scrollPaging'
-import { fetchNewsArticle, useNewsStore } from '@/stores/news'
+import { useNewsStore } from '@/stores/news'
 import { useWatchlistStore } from '@/stores/watchlist'
 
 import NewsBackButton from './NewsBackButton.vue'
@@ -40,12 +40,11 @@ const searching = ref(false)
 const searchInput = ref<HTMLInputElement>()
 const scroll = ref<HTMLElement>()
 const reader = ref<InstanceType<typeof NewsReader>>()
-const selected = shallowRef<FeedStory>()
-const initial = shallowRef<NewsArticle>()
+const selected = shallowRef<{ item: FeedStory, read: ArticleReader, initial?: NewsArticle }>()
 const preview = shallowRef<DispatchPreview>()
 const expanded = reactive(new Set<string>())
 const reading = ref(false)
-const { editions, pending, errors, update } = newsStore.getFeed(watchlist.scope)
+const { editions, pending, errors, update, readArticle } = newsStore.getFeed(watchlist.scope)
 const securityFeed = computed<NewsSection | undefined>(() => props.security && `security:${props.security.code}`)
 const sections = computed<NewsSection[]>(() => {
   if (securityFeed.value) return [securityFeed.value]
@@ -72,7 +71,6 @@ const items = computed(() => {
   const key = topic.value
   return key ? headlines.filter(row => row.topics?.includes(key)) : headlines
 })
-const wireIds = computed(() => new Set(editions.wire?.items.map(item => item.id)))
 const grouped = computed(() => groupReports(items.value))
 const rows = computed(() => grouped.value.flatMap(({ item, others }) => [
   { item, count: others.length, nested: false },
@@ -151,23 +149,26 @@ async function openStory(item: FeedStory, retry = false) {
   if (!retry && preview.value?.id === item.id) return closePreview()
   preview.value = undefined
   newsStore.markRead(watchlist.scope, item.id)
-  initial.value = undefined
-  if (!timeline.value && !(searching.value && wireIds.value.has(item.id))) {
-    selected.value = item
+  // Search merges both feeds. Keep the clicked row's origin even if the
+  // list finishes refreshing before the reader requests its body again.
+  const wire = searching.value ? editions.wire?.items.includes(item) : tab.value === 'wire'
+  const section = securityFeed.value ?? (wire ? 'wire' : 'headlines')
+  const read: ArticleReader = current => readArticle(section, item.id, current)
+  if (section === 'headlines') {
+    selected.value = { item, read }
     return
   }
   const request = { id: item.id, pending: true }
   preview.value = request
-  const article = await fetchNewsArticle(item.id)
+  const { article, issue } = await read(() => preview.value === request)
   if (preview.value !== request) return
   const paragraphs = article ? compactDispatch(article) : articleRuns(item.summary)
   if (article && !paragraphs) {
-    initial.value = article
-    selected.value = item
+    selected.value = { item, read, initial: article }
     preview.value = undefined
     return
   }
-  preview.value = { id: item.id, pending: false, source: article?.source, paragraphs, failed: !article }
+  preview.value = { id: item.id, pending: false, source: article?.source, paragraphs, issue }
   await nextTick()
   positionPreview('expand')
 }
@@ -248,12 +249,13 @@ onBeforeUnmount(() => {
   >
     <NewsReader
       v-if="selected"
-      :key="selected.id"
+      :key="selected.item.id"
       ref="reader"
       :active="active"
       :format-time="formatTime"
-      :initial="initial"
-      :item="selected"
+      :initial="selected.initial"
+      :item="selected.item"
+      :read="selected.read"
       :refresh-token="refreshToken"
       :security="security"
       @back="backToResults"
