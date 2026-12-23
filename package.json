@@ -1,7 +1,7 @@
 {
   "name": "bongo-stock",
   "type": "module",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
   "author": "BongoStock contributors",
   "scripts": {

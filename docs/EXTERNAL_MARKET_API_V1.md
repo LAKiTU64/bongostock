@@ -1,6 +1,6 @@
 # 网关连接与接口
 
-BongoStock Gateway 为客户端提供行情、盯盘、资讯、自选同步和 B 站功能。服务端配置见 [Gateway 部署指南](https://github.com/LAKiTU64/bongostock-gateway/blob/main/docs/SERVER_DEPLOYMENT.md)，接口请求和响应字段见 [Gateway API](https://github.com/LAKiTU64/bongostock-gateway/blob/main/API.md)。
+BongoStock Gateway 为客户端提供行情、盯盘、资讯、个股分析、自选同步和 B 站功能。服务端配置见 [Gateway 部署指南](https://github.com/LAKiTU64/bongostock-gateway/blob/main/docs/SERVER_DEPLOYMENT.md)，接口请求和响应字段见 [Gateway API](https://github.com/LAKiTU64/bongostock-gateway/blob/main/API.md)。
 
 ## 连接客户端
 
@@ -8,7 +8,14 @@ BongoStock Gateway 为客户端提供行情、盯盘、资讯、自选同步和 
 
 服务地址填写网关根地址，包含实际挂载路径但不含 `/v1`。例如，网关挂在 `/preview` 时，客户端会在此前缀下请求 `/preview/v1/capabilities`。
 
-「测试连接」请求 `GET /v1/capabilities`。成功表示网关可达且此请求通过鉴权，不代表每个上游都可用。可检查响应中的 `watchlist`（自选）、`monitor`（盯盘）和 `newsFeed`（要闻、快讯与正文，`newsFeed.security` 表示支持个股资讯）。`news.enabled` 只表示旧版妙想检索是否启用。B 站登录与稍后再看需分别验证，不能从测试连接推断。
+从 1.4.1 升级时，自建服务先更新网关，再升级客户端。保留原有账号和 token。「测试连接」请求 `GET /v1/capabilities`。成功表示网关可达且此请求通过鉴权，不代表每个上游都可用。
+
+| 功能 | 如何确认网关支持 |
+| --- | --- |
+| 资讯 | `newsFeed.sections` 包含 `headlines` 和 `wire`，`newsFeed.security` 和 `newsFeed.article` 分别表示个股资讯和正文。旧版妙想检索的 `news.enabled` 不影响新版资讯。 |
+| 个股分析 | `analysis.manual: true` 表示支持手动分析。`analysis.ai: true` 仅表示已配置 DeepSeek，不能用来判断是否支持手动分析或模型额度是否充足。 |
+| 自选和盯盘 | 检查 `watchlist` 和 `monitor`。另查 `GET /v1/watchlist/monitor?brief=1` 是否包含 `signal`；值为 `null` 表示暂无可提醒事件，缺少字段则按旧规则提醒。 |
+| B 站 | 视频详情、登录状态与稍后再看需分别验证。使用共享账号预览时，这些请求由正式网关处理。 |
 
 正式构建将 token 存入系统凭据库（macOS 钥匙串、Windows 凭据管理器）。调试与预览构建使用独立的本地文件保存测试 token，见[构建指南](CLIENT_DEPLOYMENT.md)。
 
@@ -21,7 +28,7 @@ BongoStock Gateway 为客户端提供行情、盯盘、资讯、自选同步和 
 | 图表 | `POST /v1/trends`（分时、5 日）、`POST /v1/klines`（请求前复权日 K；部分 ETF 返回标有 `adjust: "none"` 的不复权日线） |
 | 资讯 | `GET /v1/news/feed?section=headlines` 或 `section=wire`；个股 `GET /v1/news/security?code=SZ002428`；正文 `GET /v1/news/article`；配图 `GET /v1/news/image` |
 | 自选同步 | `GET /v1/watchlist`、`POST /v1/watchlist/replace-all` |
-| 个股分析 | `POST /v1/analysis`（读取 `facts`，点击后 `analyze`，只读查询 `status`） |
+| 个股分析 | `POST /v1/analysis`（读取 `facts`，手动发起 `analyze` 或 `reanalyze`，只读查询 `status`） |
 | 星标、盯盘规则与记录 | `GET /v1/watchlist/monitor`、`POST /v1/watchlist/monitor` |
 | B 站账号 | `GET /v1/bili/status`、`GET /v1/bili/qrcode`、`GET /v1/bili/qrcode/poll`、`DELETE /v1/bili/session` |
 | 稍后再看 | `GET /v1/bili/watch-later`（列表）、`POST /v1/bili/watch-later`（添加或移除单个视频） |
