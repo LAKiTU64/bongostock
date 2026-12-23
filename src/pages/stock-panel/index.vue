@@ -19,6 +19,7 @@ import { useTauriListen } from '@/composables/useTauriListen'
 import { LISTEN_KEY, WINDOW_LABEL } from '@/constants'
 import { fetchDailyKlines, fetchQuotes, fetchTrendSeries } from '@/market/marketService'
 import { exchangeStamp, priceText } from '@/market/monitor'
+import { canAnalyze } from '@/market/stockAnalysis'
 import { priceDigits, trendAxis, trendQuote } from '@/market/trendAxis'
 import { barAt, dailyBars, detailVolume, SESSION_MINUTES, sessionMinuteOffset, trendBars, VolumeBaselines, volumeSummary } from '@/market/volume'
 import { hidePanelWithRetention, hideWindow, showWindow } from '@/plugins/window'
@@ -105,7 +106,9 @@ const priceButton = ref<HTMLButtonElement>()
 const priceEditor = ref<HTMLElement>()
 const focusAlert = ref<Alert>()
 const detailStar = computed(() => monitor.byCode.get(selectedQuote.value?.code ?? ''))
-const detailNewsLabel = computed(() => monitor.zh ? '个股资讯' : 'Security news')
+const detailNewsLabel = computed(() => canAnalyze(selectedQuote.value?.code ?? '')
+  ? t('panelText.analysis.scope')
+  : monitor.zh ? '个股资讯' : 'Security news')
 const hiddenForPlayback = computed(() => panelLifecycle.value === 'hidden')
 let dismissRevision = 0
 let closeInProgress = false

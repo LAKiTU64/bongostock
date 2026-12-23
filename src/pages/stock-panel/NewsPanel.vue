@@ -2,9 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { AnalysisKind } from '@/market/stockAnalysis'
 import type { UpdateMode } from '@/news/feedSession'
 import type { DispatchPreview, FeedStory, HeadlineTopic, NewsArticle, NewsSection, NewsSecurityContext } from '@/news/newsService'
 
+import { canAnalyze } from '@/market/stockAnalysis'
 import { articleRuns, compactDispatch, createNewsTimeFormatter, groupReports, headlineTopics, nextNewsDay, searchableStories } from '@/news/newsService'
 import { createNewsPaging } from '@/news/scrollPaging'
 import { fetchNewsArticle, useNewsStore } from '@/stores/news'
@@ -14,6 +16,7 @@ import NewsBackButton from './NewsBackButton.vue'
 import NewsFilterSelect from './NewsFilterSelect.vue'
 import NewsReader from './NewsReader.vue'
 import NewsStory from './NewsStory.vue'
+import StockAnalysis from './StockAnalysis.vue'
 
 const props = defineProps<{
   active: boolean
@@ -24,6 +27,11 @@ const emit = defineEmits<{ activity: [], loading: [value: boolean] }>()
 const { t, locale } = useI18n()
 const newsStore = useNewsStore()
 const watchlist = useWatchlistStore()
+const securityTabs = ['news', 'trend', 'finance'] as const
+const securityTab = ref<'news' | AnalysisKind>('news')
+const analysis = ref<InstanceType<typeof StockAnalysis>>()
+const eligible = computed(() => canAnalyze(props.security?.code ?? ''))
+const analyzing = computed(() => eligible.value && securityTab.value !== 'news')
 const tabs = ['headlines', 'wire'] as const
 const tab = ref<typeof tabs[number]>('headlines')
 const topic = ref<HeadlineTopic | ''>('')
@@ -73,11 +81,15 @@ const rows = computed(() => grouped.value.flatMap(({ item, others }) => [
 const loading = computed(() => sections.value.some(key => pending[key]))
 const paging = createNewsPaging({
   viewport: () => scroll.value,
-  enabled: () => props.active && !selected.value && !preview.value?.pending
+  enabled: () => props.active && !analyzing.value && !selected.value && !preview.value?.pending
     && !loading.value && sections.value.some(key => editions[key]?.more),
   load: signal => void load('more', signal),
 })
-watch([view, query, selected, preview, () => props.active, () => props.refreshToken], paging.reset)
+watch(securityTab, () => {
+  preview.value = undefined
+  emit('activity')
+})
+watch([view, query, selected, preview, securityTab, () => props.active, () => props.refreshToken], paging.reset)
 // Roll over the labels even while reading or searching, without refetching.
 const now = ref(Date.now())
 const formatTime = computed(() => createNewsTimeFormatter(now.value, locale.value, t('panelText.news.yesterday')))
@@ -107,7 +119,7 @@ const emptyLabel = computed(() => {
 })
 
 async function load(action: UpdateMode, signal?: AbortSignal) {
-  if (!props.active || selected.value || !watchlist.scope) return
+  if (!props.active || analyzing.value || selected.value || !watchlist.scope) return
   const startedOn = view.value
   const list = scroll.value
   const before = list?.scrollTop ?? 0
@@ -178,6 +190,7 @@ function closePreview() {
   preview.value = undefined
 }
 function backToResults() {
+  if (analyzing.value) return analysis.value?.back() ?? false
   if (preview.value) {
     closePreview()
     return true
@@ -212,7 +225,10 @@ watch(() => props.refreshToken, () => {
   void load('refresh')
 })
 watch([sections, () => props.active], () => load('auto'), { immediate: true })
-watch(() => selected.value ? reading.value : loading.value || !!preview.value?.pending, value => emit('loading', value), { immediate: true })
+watch(() => {
+  if (analyzing.value) return !!analysis.value?.busy
+  return selected.value ? reading.value : loading.value || !!preview.value?.pending
+}, value => emit('loading', value), { immediate: true })
 const timer = setInterval(() => {
   if (!loading.value && !preview.value && !searching.value && scroll.value?.scrollTop === 0) load('auto')
 }, 60000)
@@ -315,11 +331,43 @@ onBeforeUnmount(() => {
           </button>
         </template>
       </nav>
+      <nav
+        v-else-if="eligible"
+        :aria-label="t('panelText.analysis.scope')"
+        class="news-toolbar"
+      >
+        <button
+          v-for="key in securityTabs"
+          :key="key"
+          :aria-pressed="key === securityTab"
+          class="group-tab"
+          :class="{ active: key === securityTab }"
+          type="button"
+          @click.stop="securityTab = key"
+        >
+          {{ t(`panelText.analysis.${key}`) }}
+        </button>
+        <span
+          v-if="analyzing"
+          class="analysis-date"
+        >{{ analysis?.stamp }}</span>
+      </nav>
+      <StockAnalysis
+        v-if="security && eligible && securityTab !== 'news'"
+        :key="security.code + securityTab"
+        ref="analysis"
+        :active="active"
+        :code="security.code"
+        :kind="securityTab"
+        :refresh-token="refreshToken"
+        @activity="emit('activity')"
+      />
       <div
+        v-show="!analyzing"
         ref="scroll"
         :aria-busy="loading"
         class="stories panel-scroll"
-        :class="{ security: !!security }"
+        :class="{ security: !!security && !eligible }"
         tabindex="0"
         @keydown="paging.keydown"
         @scroll.passive="paging.scroll"
@@ -464,6 +512,17 @@ button:focus-visible {
   overflow: hidden scroll;
   overscroll-behavior: contain;
   font-size: 9px;
+}
+.analysis-date {
+  min-width: 0;
+  margin-left: auto;
+  padding-right: 4px;
+  overflow: hidden;
+  color: var(--panel-muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stories.security {
   border-top: var(--news-rule);
