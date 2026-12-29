@@ -60,15 +60,17 @@ const { startListening, altHeld, secureInput } = useDevice({
 })
 const { getBaseMenu, getExitMenu } = useAppMenu()
 useTray()
-const discreet = ref(false)
+let lastSignal = -Infinity
 useAppShortcuts(() => {
-  discreet.value = true
+  // Close an active animation immediately without suspending unread polling.
+  // The usual cooldown prevents the same alert from immediately playing again.
+  lastSignal = Date.now()
   kurocatScene.value?.stopMonitorAlert()
 })
-const monitor = useMonitor(() => catStore.window.visible && !discreet.value, true)
-const hasSignal = computed(() => !discreet.value && hasUnreadSignal(monitor.head))
+const monitor = useMonitor(() => catStore.window.visible, true)
+const hasSignal = computed(() => hasUnreadSignal(monitor.head))
 function playMonitorAlert() {
-  if (discreet.value || hoverHidden.value || fullscreenHidden.value || !catStore.window.visible) return false
+  if (hoverHidden.value || fullscreenHidden.value || !catStore.window.visible) return false
   return kurocatScene.value?.playMonitorAlert() ?? false
 }
 
@@ -77,7 +79,6 @@ useTauriListen(LISTEN_KEY.PREVIEW_MONITOR_ALERT, playMonitorAlert)
 watch([hasSignal, hoverHidden], ([unread, hidden]) => {
   if (!unread || hidden) kurocatScene.value?.stopMonitorAlert()
 })
-let lastSignal = -Infinity
 let lastPoll = 0
 watch(() => monitor.head, (next, previous) => {
   const now = Date.now()
@@ -87,10 +88,6 @@ watch(() => monitor.head, (next, previous) => {
   if (shouldSignal(previous, next, now) && playMonitorAlert()) lastSignal = now
 })
 function togglePanel() {
-  if (discreet.value) {
-    lastSignal = Date.now()
-    discreet.value = false
-  }
   void toggleStockPanel()
 }
 const generalStore = useGeneralStore()
