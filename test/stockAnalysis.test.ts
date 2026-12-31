@@ -343,6 +343,8 @@ test('report age uses the evidence clock, counts no lunch break, and never depen
   const late = { ...previousReport, marketAt: '2026-12-23T14:52:00+08:00', generatedAt: '2026-12-23T14:53:00+08:00' }
   assert.equal(reportOutdated('trend', late, at('15:04:59')), false)
   assert.equal(reportOutdated('trend', late, at('15:05:00')), true)
+  const acrossClose = { ...review, analysisAt: '2026-12-23T15:04:59+08:00', generatedAt: '2026-12-23T15:05:20+08:00' }
+  assert.equal(reportOutdated('trend', acrossClose, at('15:05:21')), true)
   const after = { ...review, generatedAt: '2026-12-23T16:05:00+08:00' }
   assert.equal(reportOutdated('trend', after, at('23:30:00')), false)
   assert.equal(reportOutdated('trend', after, Date.parse('2026-12-24T09:59:59+08:00')), false)
@@ -354,6 +356,57 @@ test('report age uses the evidence clock, counts no lunch break, and never depen
   const generated = Date.parse(previousReport.generatedAt)
   assert.equal(reportOutdated('finance', previousReport, generated + 604799999), false)
   assert.equal(reportOutdated('finance', previousReport, generated + 604800000), true)
+})
+
+test('a changed data revision keeps the report, its evidence and the latest token for manual replacement', async () => {
+  for (const kind of ['trend', 'finance'] as const) {
+    const session = harness(kind)
+    const original = { ...facts, kind, tables: [{ title: '原始依据', columns: ['指标'], rows: [['原值']] }] }
+    const current = { ...original, tables: [{ title: '更新依据', columns: ['指标'], rows: [['新值']] }] }
+    const packet = { ...ready, facts: original, latestFacts: current, review: { ...previousReport, outdated: true } }
+    const now = Date.parse(previousReport.generatedAt)
+    await session.run(async (body) => {
+      assert.equal(body.action, 'facts')
+      return packet
+    })
+    assert.equal(session.last.review?.markdown, previousReport.markdown)
+    assert.equal(session.last.review?.generatedAt, previousReport.generatedAt)
+    assert.equal(reportOutdated(kind, session.last.review, now), true)
+    assert.deepEqual(evidenceTables(session.last), original.tables)
+    await session.analyze(async (body) => {
+      assert.deepEqual(body, { action: 'reanalyze', code, kind, revision, reportId })
+      return { ...ready, facts: current, review: { ...previousReport, reportId: '9'.repeat(32) } }
+    })
+    assert.deepEqual(evidenceTables(session.last), current.tables)
+    assert.equal(reportOutdated(kind, session.last.review, now), false)
+  }
+})
+
+test('a status conflict after the close reattaches once using facts without another paid request', async () => {
+  const session = harness()
+  await session.run(async () => available)
+  const actions: string[] = []
+  const newer = 'b'.repeat(64)
+  await session.analyze(async (body) => {
+    actions.push(body.action)
+    if (body.action === 'analyze') return pending
+    if (body.action === 'status') throw new GatewayError('changed', 409)
+    return { ...ready, revision: newer, review: { ...previousReport, outdated: true } }
+  })
+  assert.deepEqual(actions, ['analyze', 'status', 'facts'])
+  assert.equal(session.last.review?.reportId, reportId)
+  assert.equal(session.last.canStart, true)
+  actions.length = 0
+  await session.analyze(async (body) => {
+    actions.push(body.action)
+    if (body.action !== 'facts') assert.equal(body.revision, newer)
+    if (body.action === 'status') throw new GatewayError('changed', 409)
+    return { ...pending, revision: newer, review: previousReport }
+  })
+  assert.deepEqual(actions, ['reanalyze', 'status', 'facts', 'status'])
+  assert.equal(session.last.issue, 'stale')
+  assert.equal(session.last.review?.reportId, reportId)
+  assert.ok(!session.last.canStart)
 })
 
 test('complete reports require a deliberate reanalyze with the exact report ID; reads and double clicks are free', async () => {

@@ -29,6 +29,7 @@ interface Review {
   analysisAt?: string
   generatedAt?: string
   marketAt?: string
+  outdated?: boolean
   markdown?: string
   partial?: boolean
   title?: string
@@ -80,11 +81,13 @@ export function reportTime(value?: string, full = false) {
 // An intraday snapshot ages while the exchange is open, not over lunch.
 // The one-day backstop also covers non-trading days and late announcements.
 export function reportOutdated(kind: AnalysisKind, review: Review | undefined, now: number) {
+  if (review?.outdated === true) return true
   const generated = timestamp(review?.generatedAt)
   if (!Number.isFinite(generated) || now < generated) return false
   if (kind === 'finance') return now - generated >= 7 * day
   const market = timestamp(review?.marketAt)
-  const basis = Number.isFinite(market) ? Math.min(market, generated) : generated
+  const observed = Number.isFinite(market) ? market : timestamp(review?.analysisAt)
+  const basis = Number.isFinite(observed) ? Math.min(observed, generated) : generated
   if (now - basis >= day) return true
   let elapsed = 0
   const midnight = Math.floor((basis + offset) / day) * day - offset
@@ -191,6 +194,7 @@ function parseResult(raw: unknown, code: string, kind: AnalysisKind, revision?: 
       const review: Review = {
         markdown: r.markdown,
         partial: r.partial === true,
+        outdated: r.outdated === true,
         reportId: typeof r.reportId === 'string' && /^[a-f0-9]{32}$/.test(r.reportId) ? r.reportId : undefined,
         generatedAt: reportTime(r.generatedAt) ? r.generatedAt : undefined,
         analysisAt: reportTime(r.analysisAt) ? r.analysisAt : undefined,
@@ -274,6 +278,7 @@ export function createAnalysisSession(
       revision = response.revision
       // A job outlives its tab. Reopening attaches to it via facts/status, not
       // another analyze. Each status read can wait up to 12s at the gateway.
+      let reattached = false
       for (let reads = 0; response.state === 'pending'; reads++) {
         // Allow the full four-minute thinking budget plus evidence retrieval.
         const review = response.review ?? (version ? previous.review : undefined)
@@ -281,9 +286,20 @@ export function createAnalysisSession(
         if (!current.thinking || current.facts !== response.facts) {
           set({ busy: true, thinking: true, facts: response.facts, review })
         }
-        const next = await post({ action: 'status', code, kind, revision })
-        if (id !== generation) return
-        response = parseResult(next, code, kind, revision)
+        try {
+          const next = await post({ action: 'status', code, kind, revision })
+          if (id !== generation) return
+          response = parseResult(next, code, kind, revision)
+        } catch (error) {
+          // Another reader may have refreshed the daily data after the job
+          // finished. Reattach once via a read, never replay the paid click.
+          if (id !== generation || !active() || reattached || !(error instanceof GatewayError) || error.status !== 409) throw error
+          reattached = true
+          const latest = await post({ action: 'facts', code, kind })
+          if (id !== generation) return
+          response = parseResult(latest, code, kind)
+          revision = response.revision
+        }
       }
       const { facts, state, reason } = response
       if (state === 'ready') {
